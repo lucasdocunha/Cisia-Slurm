@@ -19,11 +19,11 @@ squeue -u $USER                # Ver seus jobs rodando (R) ou aguardando (PD)
 scancel 12345                  # Cancelar o job 12345
 scancel -u $USER               # Cancelar TODOS os seus jobs
 scontrol show job 12345        # Ver detalhes completos de um job
-tail -f saidas/meu_job_123.out # Acompanhar log normal em tempo real
-cat saidas/meu_job_123.err     # Ver se houve algum aviso ou erro
+tail -f logs/meu_job_123.out   # Acompanhar log normal em tempo real
+cat logs/meu_job_123.err       # Ver se houve algum aviso ou erro
 ```
 
-> **Dica de ouro:** sempre crie a pasta de logs antes do `sbatch` (`mkdir -p saidas`), senão o SLURM falha ao tentar abrir o arquivo `.out`/`.err`.
+> **Dica de ouro:** sempre crie a pasta de logs antes do `sbatch` (`mkdir -p logs saidas`): o `sbatch` não cria a pasta do `--output`, senão o SLURM falha ao tentar abrir o arquivo `.out`/`.err`.
 
 ---
 
@@ -66,6 +66,88 @@ cat saidas/meu_job_123.err     # Ver se houve algum aviso ou erro
 | `tensorflow/01_basico_gpu.py` | Treino mínimo em 1 GPU com `set_memory_growth` | `python -u tensorflow/01_basico_gpu.py` |
 | `tensorflow/02_checkpoint_e_resume.py` | `BackupAndRestore` (retoma sozinho após pausa!) + `ModelCheckpoint` | `python -u tensorflow/02_checkpoint_e_resume.py` |
 | `tensorflow/03_multi_gpu.py` | Multi-GPU automático com `MirroredStrategy` | `python -u tensorflow/03_multi_gpu.py` |
+
+---
+
+## Partições do CISIA: `gpu`, `shared` e jobs de CPU
+
+O CISIA tem **2 nós** (`babbagevm` e `boolevm`). Cada um tem **4× NVIDIA H100 80GB**, até 124 CPUs por job e até 884G de RAM por job.
+
+| | `gpu` (padrão) | `shared` |
+| :--- | :--- | :--- |
+| **Para quê** | Treinos e jobs de verdade, com GPU inteira | Testes, inferência leve, notebooks: um **pedaço** da GPU |
+| **Como pedir GPU** | `--gres=gpu:1`, `gpu:2` ou `gpu:4` (ou `gpu:h100:N`) | `--gres=mps:25` (porcentagem dos SMs: 14, 25, 50…; somando 100 no nó) |
+| **Tempo máximo** | Sem limite | **4h** |
+| **Limites** | `--mem` ≤ 884G, `--cpus-per-task` ≤ 124 | **2 jobs rodando por usuário** |
+| **Cuidado** | Peça 2 ou 4 GPUs só se o código usa multi-GPU de verdade | **A VRAM não é dividida**: se um job estourar a memória, cai. Não misture `gpu:` e `mps:` |
+
+**E CPU?** Não existe partição só de CPU. Um job de CPU vai na `gpu` **sem** `--gres`:
+```bash
+#SBATCH --partition=gpu
+#SBATCH --cpus-per-task=16
+#SBATCH --mem=32G
+# (sem --gres: nenhuma GPU fica presa)
+```
+
+Exemplo na `shared`:
+```bash
+#SBATCH --partition=shared
+#SBATCH --gres=mps:25          # 25% da GPU
+#SBATCH --time=02:00:00        # no máximo 04:00:00
+```
+
+> O nome da partição é só `gpu` ou `shared`. `-p gpu:1` é inválido.
+>
+> **Não há nó de login separado.** O Shell Access do dashboard cai no `boolevm`, que também roda jobs. No shell, faça **só preparação** (conda/pip, git, `apptainer pull`, `sbatch`, `squeue`, ler logs). Qualquer cálculo, até teste rápido, vai por `sbatch`/`srun`.
+
+---
+
+## Anatomia de um `sbatch` (com as opções importantes)
+
+```bash
+#!/bin/bash -l
+# O "-l" no shebang abre shell de login. Sem ele, o comando `module` não existe.
+
+# ---------- Identificação e logs ----------
+#SBATCH --job-name=meu_treino          # aparece no squeue e vira o %x
+#SBATCH --output=logs/%x_%j.out        # %x=nome %j=ID (array: %A=ID do array, %a=índice)
+#SBATCH --error=logs/%x_%j.err         # a pasta logs/ TEM que existir antes
+#SBATCH --mail-user=<seu_email>@ppgia.pucpr.br
+#SBATCH --mail-type=END,FAIL           # BEGIN, END, FAIL, ALL, TIME_LIMIT_80...
+
+# ---------- Recursos ----------
+#SBATCH --partition=gpu                # gpu | shared
+#SBATCH --gres=gpu:1                   # shared: --gres=mps:25
+#SBATCH --cpus-per-task=8              # ~6–8 por GPU
+#SBATCH --mem=64G                      # RAM do job (não é VRAM)
+#SBATCH --time=48:00:00                # D-HH:MM:SS
+
+# ---------- Opcionais úteis ----------
+##SBATCH --array=0-9%2                 # 10 tarefas, no máx. 2 ao mesmo tempo
+##SBATCH --dependency=afterok:12345    # só começa depois do job 12345 dar certo
+##SBATCH --begin=now+1hour             # adia o início
+##SBATCH --signal=B:USR1@120           # avisa o bash 2 min antes do fim do --time
+##SBATCH --requeue                     # pode voltar para a fila
+##SBATCH --nodelist=babbagevm          # forçar um nó (evite: só se precisar)
+##SBATCH --exclusive                   # nó inteiro (só com motivo forte!)
+# Dica: "##SBATCH" fica desativado (comentado); tire um "#" para ligar.
+
+source /opt/conda/etc/profile.d/conda.sh
+conda activate meu_env
+set -euo pipefail
+export PYTHONUNBUFFERED=1
+
+CACHE_DIR="${TMPDIR:-/scratch/$USER}/job_${SLURM_JOB_ID}"
+mkdir -p "$CACHE_DIR" saidas
+export HF_HOME="$CACHE_DIR/hf" TORCH_HOME="$CACHE_DIR/torch"
+trap 'rm -rf "$CACHE_DIR"' EXIT
+
+echo "job $SLURM_JOB_ID | nó $(hostname) | GPU: ${CUDA_VISIBLE_DEVICES:-nenhuma} | início $(date -Is)"
+python -u treino.py "$@"
+```
+Submeter da raiz do projeto: `mkdir -p logs saidas && sbatch meu_job.sh`. Argumentos depois do script chegam em `"$@"`: `sbatch meu_job.sh --lr 1e-3`. Qualquer `#SBATCH` também pode ir na linha de comando, e ela vence o arquivo: `sbatch --time=02:00:00 meu_job.sh`.
+
+**Template completo** (cabeçalho e rodapé de log, cache, código de saída): `.claude/skills/cisia-hpc/template.sh`.
 
 ---
 
@@ -120,7 +202,7 @@ meus_arquivos = arquivos[parte::total]   # cada job processa 1/4 dos arquivos
 Um único `sbatch` cria N jobs iguais, mudando só o índice `$SLURM_ARRAY_TASK_ID`.
 ```bash
 #SBATCH --array=0-4%2                    # índices 0..4, no máximo 2 ao mesmo tempo
-#SBATCH --output=saidas/%x_%A_%a.out     # %A = ID do array, %a = índice
+#SBATCH --output=logs/%x_%A_%a.out       # %A = ID do array, %a = índice
 SEEDS=(42 7 123 2024 99)
 python -u treino.py --seed ${SEEDS[$SLURM_ARRAY_TASK_ID]}
 ```
@@ -141,52 +223,55 @@ Outras: `afternotok` (só se falhou), `singleton` (um job com o mesmo nome por v
 #SBATCH --time=04:00:00          # HH:MM:SS  (ou D-HH:MM:SS, ex.: 1-12:00:00)
 ```
 - Ao estourar o tempo, o job é **morto** (`TIMEOUT`). Peça um pouco mais do que o esperado, mas não exagere: jobs curtos começam antes.
-- O limite máximo de cada fila aparece em `sinfo` (coluna `TIMELIMIT`).
+- No CISIA a partição `gpu` **não tem limite** e a `shared` tem **4h**. Em outros clusters, veja `sinfo` (coluna `TIMELIMIT`).
 - Para ser avisado antes do fim e salvar checkpoint: `#SBATCH --signal=B:USR1@120` + `--requeue`.
 - Para **começar mais tarde**: `#SBATCH --begin=22:00` ou `--begin=now+2hours`.
 ➡️ `slurm/07_pausa_e_requeue.sh` + `*/02_checkpoint_e_resume.py`
 
 ### 8. Ler/baixar da internet
-Os nós de computação podem **não ter acesso à internet** (ou ter acesso limitado). Regra segura: **baixe antes, no nó de login, e rode depois na fila.**
+No CISIA o Shell Access instala via `pip`/`conda` normalmente, e os jobs também devem ter saída (não confirmado dentro de job). Mesmo assim:
+- **Antes de baixar, veja se o cluster já tem:** pesos compartilhados em `/datasets/ai_models/` e containers NGC em `/datasets/containers_ngc/`.
+- **Dataset fica em `/datasets`**, não é baixado a cada execução.
+- **O cache do download vai para o disco local do nó**, nunca para o `$HOME`. O padrão `~/.cache/huggingface` fica no NFS, e escrita binária pesada no NFS dá `EIO`:
 ```bash
-# No nó de login:
-mkdir -p ~/dados && wget -P ~/dados https://exemplo.com/dataset.zip
-pip install pacote                         # instalar pacotes também é no login
-huggingface-cli download bert-base-uncased --local-dir ~/modelos/bert   # modelos do HF
+CACHE_DIR="${TMPDIR:-/scratch/$USER}/job_${SLURM_JOB_ID}"
+mkdir -p "$CACHE_DIR"
+export HF_HOME="$CACHE_DIR/hf" TORCH_HOME="$CACHE_DIR/torch" PIP_CACHE_DIR="$CACHE_DIR/pip"
+trap 'rm -rf "$CACHE_DIR"' EXIT          # o /scratch é dividido com todo mundo: limpe ao sair
 ```
-No job, aponte para o local e evite downloads:
-```bash
-export HF_HOME=$HOME/.cache/huggingface    # usa o cache já baixado
-export HF_HUB_OFFLINE=1                    # não tenta acessar a internet
-export TORCH_HOME=$HOME/.cache/torch       # pesos do torchvision
-```
-Se a fila tiver internet, mesmo assim baixe **uma vez** (não em cada job do array) e reaproveite.
+- Em array, baixe **uma vez** num job anterior (dependência), não em cada índice.
 
 ### 9. Conda env
+O conda fica em `/opt/conda`. Crie o env **uma vez**, pelo Shell Access:
 ```bash
-# Uma vez, no nó de login:
-module load anaconda 2>/dev/null || true   # se o cluster usar módulos (veja `module avail`)
+source /opt/conda/etc/profile.d/conda.sh
 conda create -n meu_env python=3.11 -y
 conda activate meu_env
-pip install torch scikit-learn tensorflow
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128   # build CUDA das H100
+pip install scikit-learn tensorflow pandas
 ```
-No script `sbatch` (o shell do job não carrega o `.bashrc`, então inicialize o conda):
+No `sbatch`:
 ```bash
-source "$(conda info --base)/etc/profile.d/conda.sh"
-conda activate meu_env
-python -u treino.py
+#!/bin/bash -l
+...
+source /opt/conda/etc/profile.d/conda.sh     # sem isso, "conda: command not found"
+conda activate meu_env                       # ative pelo NOME
 ```
-Dicas: `conda env export > environment.yml` para reproduzir o ambiente; ambientes ocupam muito espaço, então limpe com `conda clean -a`. Se não usar conda, o `.venv` acima funciona igual (`source .venv/bin/activate`).
+- O env tem que ficar em `$HOME/.conda/envs` (`/users/home/$USER`), que os dois nós enxergam. **Não use `/home/$USER`**: é disco local de um nó só.
+- Não rode `pip install`/`conda install` dentro do job. O ambiente é preparado antes.
+- Não tem `sudo` nem `docker`. Para containers use o **Apptainer** (`apptainer pull x.sif docker://...` e `apptainer exec --nv x.sif python ...`).
+- Para conferir pacotes: `conda list -n meu_env | grep -iE 'torch|transformers'`. Para reproduzir o env: `conda env export > environment.yml`.
 
 ### 10. Afins: variáveis úteis dentro do job
 | Variável | O que é |
 | :--- | :--- |
 | `SLURM_JOB_ID` | ID do job (bom para nomear pastas de resultado) |
+| `SLURM_JOB_NAME` / `SLURM_JOB_PARTITION` | Nome e partição do job |
 | `SLURM_CPUS_PER_TASK` | Núcleos que você pediu |
-| `SLURM_ARRAY_TASK_ID` | Índice do array |
-| `CUDA_VISIBLE_DEVICES` | GPUs entregues ao job (não altere!) |
+| `SLURM_ARRAY_TASK_ID` / `SLURM_ARRAY_JOB_ID` | Índice e ID do array |
+| `CUDA_VISIBLE_DEVICES` | GPUs entregues ao job, com índice local (0, 1...). Não altere! |
 | `SLURM_SUBMIT_DIR` | Pasta de onde você deu `sbatch` |
-| `SLURM_TMPDIR` / `/tmp` | Disco local do nó (se existir), mais rápido para datasets com muitos arquivos pequenos |
+| `TMPDIR` | Disco local do nó (cache efêmero) |
 
 ---
 
@@ -202,62 +287,68 @@ Dicas: `conda env export > environment.yml` para reproduzir o ambiente; ambiente
 
 ## Acessando o cluster do CISIA
 
-O CISIA tem um painel web (**Open OnDemand**) em:
-**https://clusteria.ppgia.pucpr.br/pun/sys/dashboard**
-
-Entre com seu usuário do cluster (é preciso estar na rede da PUCPR ou na VPN). Pelo painel você consegue:
+Painel web (**Open OnDemand**): **https://clusteria.ppgia.pucpr.br/pun/sys/dashboard** (rede da PUCPR ou VPN).
 
 | Menu do painel | Para que serve |
 | :--- | :--- |
-| **Files → Home Directory** | Enviar/baixar arquivos (código, datasets pequenos) e editar scripts direto no navegador |
-| **Clusters → Shell Access** | Abrir um terminal no nó de login, sem precisar de cliente SSH |
-| **Jobs → Active Jobs** | Ver seus jobs na fila/rodando (o mesmo que `squeue -u $USER`) e cancelá-los |
-| **Jobs → Job Composer** | Criar e enviar um script `sbatch` a partir de um modelo |
-| **Interactive Apps** (se disponível) | Abrir sessões interativas (ex.: Jupyter) que já rodam como um job do SLURM |
+| **Clusters → HPC CISIA Shell Access** | Terminal no `boolevm`, só para preparação |
+| **Files → Home Directory** | Enviar/baixar arquivos e editar scripts. Pastas com mais de 1.000 arquivos travam essa aba |
+| **Jobs → Active Jobs** | Ver e cancelar seus jobs |
+| **Jobs → Job Composer** | Criar jobs a partir de modelos, incluindo o "Pipeline com Dependências" |
 
-> As instruções e avisos oficiais (filas disponíveis, limites de tempo/GPU, manutenções) ficam na página inicial do dashboard: **leia sempre antes de enviar jobs grandes**.
-
-Pelo terminal você também pode usar SSH normalmente (`ssh seu_usuario@<endereço-do-login>`).
-
-### Regras de convivência no nó de login
-- O nó de login serve para **editar arquivos, criar ambientes e enviar jobs**. **Não rode treinos nele!** Todo processamento pesado vai pela fila (`sbatch`/`srun`).
-- Peça só os recursos que você vai usar (GPU, CPU, memória e tempo). Recurso pedido e parado é recurso que outro colega não pode usar.
+> Leia a página de boas-vindas do dashboard: avisos de manutenção e regras novas aparecem lá.
 
 ---
 
-## Preparando o ambiente Python (uma vez só)
+## Onde guardar cada coisa (armazenamento)
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install --upgrade pip
-pip install torch scikit-learn tensorflow   # instale só o que for usar
-```
+| O quê | Onde | Tipo |
+| :--- | :--- | :--- |
+| Código e envs conda | `$HOME` = `/users/home/$USER` | NFS (os dois nós enxergam) |
+| Datasets (entrada) | `/datasets/<nome_descritivo>/` (no job: **só leitura**) | NFS compartilhado |
+| Pesos já disponíveis | `/datasets/ai_models/`, `/datasets/containers_ngc/` | Só leitura |
+| Modelos finais | `/projects/models/$USER/<projeto>/<nome>_<data>_<jobid>/` + `MODELO.md` | NFS |
+| Saídas do job (CSVs, predições) | `<projeto>/saidas/` | NFS |
+| Logs | `<projeto>/logs/%x_%j.out/.err` | NFS |
+| Cache (HF, torch, pip, checkpoints intermediários) | `${TMPDIR:-/scratch/$USER}/job_$SLURM_JOB_ID`, apagado no fim | Disco local do nó |
+| ❌ `/home/$USER` | **Não use.** É disco local de um nó só | — |
 
-Depois, nos scripts `slurm/*.sh`, descomente a linha `source .venv/bin/activate`.
+- No máximo **500–1.000 arquivos por pasta**. Organize em `lote_001/`, `lote_002/`...
+- Um dataset novo em `/datasets` leva um `README.md` (origem, licença, dono, data, formato).
+- Muitos arquivos pequenos? Empacote (parquet, tar/webdataset) ou copie para o `$TMPDIR` no início do job.
 
 ---
 
 ## Testes rápidos e sessão interativa
 
 ```bash
-# Abre um terminal DENTRO de um nó com 1 GPU por 30 min (ótimo para depurar)
-srun --partition=dev --gres=gpu:1 --cpus-per-task=4 --mem=16G --time=00:30:00 --pty bash
+# Terminal dentro de um job com 25% de uma GPU por 30 min (partição shared)
+srun --partition=shared --gres=mps:25 --cpus-per-task=4 --mem=16G --time=00:30:00 --pty bash -l
 
-# Já dentro do nó:
+# Ou uma GPU inteira:
+srun --partition=gpu --gres=gpu:1 --cpus-per-task=8 --mem=32G --time=01:00:00 --pty bash -l
+
 nvidia-smi
 python -u pytorch/01_basico_gpu.py
-exit   # libera a GPU assim que terminar!
+exit   # libera o recurso assim que terminar!
 ```
 
-## Conferindo o que já rodou
+## Comandos extras importantes
 
 ```bash
-sacct -u $USER --starttime today --format=JobID,JobName,State,Elapsed,MaxRSS,ExitCode
-seff 12345   # eficiência de CPU/memória de um job finalizado (se disponível)
+squeue -u $USER -o "%.10i %.20j %.8T %.10M %.10l %.6D %R"   # fila com motivo de espera
+squeue -u $USER --start                 # previsão de início dos jobs pendentes
+sinfo -o "%P %a %l %D %G %C"            # partições, limite, GPUs, CPUs (alocadas/livres/...)
+scontrol show job 12345                 # tudo sobre um job
+scontrol hold 12345 / scontrol release 12345   # segurar ou soltar um job pendente
+scontrol update JobId=12345 TimeLimit=12:00:00  # reduzir o tempo de um job pendente
+scancel --name=meu_treino               # cancelar pelo nome
+scancel 12345_3                         # cancelar um índice do array
+sacct -u $USER --starttime today --format=JobID,JobName,Partition,State,Elapsed,MaxRSS,ExitCode
+seff 12345                              # eficiência de CPU/RAM (calibre --mem/--cpus)
+sstat -j 12345 --format=JobID,MaxRSS,AveCPU    # uso de um job ainda rodando
+srun --jobid=12345 --overlap nvidia-smi        # ver a GPU de um job seu que está rodando
 ```
-
-> Use o `seff`/`sacct` para calibrar o `--mem` e o `--time` dos próximos jobs.
 
 ---
 
@@ -265,9 +356,22 @@ seff 12345   # eficiência de CPU/memória de um job finalizado (se disponível)
 
 | Problema | O que fazer |
 | :--- | :--- |
-| Job fica em `PD` muito tempo | Veja o motivo em `squeue -u $USER` (coluna `NODELIST(REASON)`); talvez peça menos GPU/tempo |
-| `invalid partition` | Rode `sinfo` e troque `--partition=dev` pela fila certa do seu cluster |
+| Job some sem `.out` | A pasta `logs/` não existe: `mkdir -p logs` |
+| `conda: command not found` | Falta `source /opt/conda/etc/profile.d/conda.sh` |
+| `module: command not found` | Use `#!/bin/bash -l` no shebang |
+| `invalid partition` | Use só `gpu` ou `shared` |
+| Job fica em `PD` muito tempo | Veja o motivo com `squeue -u $USER` (coluna `REASON`). O cluster tem só 8 GPUs: peça menos ou use a `shared` |
+| `QOSMaxJobsPerUserLimit` | Você já tem 2 jobs rodando na `shared` |
+| `DependencyNeverSatisfied` | O job anterior falhou. Dê `scancel` no dependente e reenvie |
+| `Input/output error` (EIO) ao salvar | Escrita pesada no NFS. Mande o cache para o `$TMPDIR` ou `/scratch` |
 | `.out` vazio por muito tempo | Use `python -u` / `PYTHONUNBUFFERED=1` |
-| Job morreu por `TIMEOUT` | Use checkpoints (`*_checkpoint_e_resume.py`) e o exemplo `07_pausa_e_requeue.sh` |
-| `CUDA out of memory` | Diminua o batch size ou peça uma GPU maior (se existir fila para isso) |
-| `OUT_OF_MEMORY` (RAM) | Aumente `--mem` ou reduza `num_workers` do DataLoader |
+| Job morreu por `TIMEOUT` | Use checkpoints e o `07_pausa_e_requeue.sh` |
+| `CUDA out of memory` na `shared` | A VRAM não é dividida no MPS. Use a `gpu` ou reduza o batch |
+| `OUT_OF_MEMORY` (RAM) | Aumente `--mem` ou reduza o `num_workers` |
+| `Address already in use` (Ollama/vLLM) | Use porta dinâmica (veja a skill, `servicos.md`) |
+
+---
+
+## Skill do Claude Code: `cisia-hpc`
+
+Em `.claude/skills/cisia-hpc/` tem uma skill que **revisa seu projeto antes de submeter**. Ela confere ambiente, `#SBATCH`, armazenamento, datasets, modelos, logs, execução e serviços, e devolve um relatório ✅/❌/⚠️. Ela também pode **escrever o `.sh`** a partir do template. Copie a pasta para o seu projeto (`.claude/skills/`) ou para `~/.claude/skills/` e peça ao Claude: *"isso roda no CISIA?"* ou *"cria o sbatch pra esse treino"*.

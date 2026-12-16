@@ -1,9 +1,9 @@
-#!/bin/bash
+#!/bin/bash -l
 # ==============================================================================
 # 07_pausa_e_requeue.sh — Como NÃO perder o treino se o SLURM pausar/cortar o job
 #
 # Como rodar:
-#   mkdir -p saidas
+#   mkdir -p logs saidas
 #   sbatch slurm/07_pausa_e_requeue.sh
 #
 # O segredo está em 3 linhas:
@@ -13,7 +13,7 @@
 # ==============================================================================
 
 #SBATCH --job-name=exemplo_resume
-#SBATCH --partition=dev
+#SBATCH --partition=gpu
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=6
@@ -22,13 +22,14 @@
 #SBATCH --time=02:00:00
 #SBATCH --signal=B:USR1@120             # Envia SIGUSR1 ao bash 2 min antes do fim
 #SBATCH --requeue                       # Re-enfileira automaticamente se preemptado
-#SBATCH --output=saidas/%x_%j.out
-#SBATCH --error=saidas/%x_%j.err
+#SBATCH --output=logs/%x_%j.out
+#SBATCH --error=logs/%x_%j.err
 
 set -e
-mkdir -p saidas
+mkdir -p logs saidas
 
-# source .venv/bin/activate
+source /opt/conda/etc/profile.d/conda.sh
+conda activate meu_env               # troque pelo nome do seu env
 export PYTHONUNBUFFERED=1
 
 # Quando o SLURM enviar SIGUSR1 (ou SIGTERM), avisamos o Python e esperamos ele salvar

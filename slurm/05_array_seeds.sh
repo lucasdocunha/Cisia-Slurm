@@ -1,9 +1,9 @@
-#!/bin/bash
+#!/bin/bash -l
 # ==============================================================================
 # 05_array_seeds.sh — Como rodar várias seeds de uma vez com Job Array
 #
 # Como rodar:
-#   mkdir -p saidas
+#   mkdir -p logs saidas
 #   sbatch slurm/05_array_seeds.sh
 #
 # Como funciona `--array=0-4%2`:
@@ -13,7 +13,7 @@
 # ==============================================================================
 
 #SBATCH --job-name=treino_5seeds
-#SBATCH --partition=dev
+#SBATCH --partition=gpu
 #SBATCH --array=0-4%2
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
@@ -21,11 +21,11 @@
 #SBATCH --mem=24G
 #SBATCH --gres=gpu:1
 #SBATCH --time=04:00:00
-#SBATCH --output=saidas/%x_%A_%a.out    # 1 arquivo .out separado para cada seed
-#SBATCH --error=saidas/%x_%A_%a.err     # 1 arquivo .err separado para cada seed
+#SBATCH --output=logs/%x_%A_%a.out    # 1 arquivo .out separado para cada seed
+#SBATCH --error=logs/%x_%A_%a.err     # 1 arquivo .err separado para cada seed
 
 set -e
-mkdir -p saidas
+mkdir -p logs saidas
 
 # Lista das 5 seeds (o índice vem de SLURM_ARRAY_TASK_ID)
 SEEDS=(42 123 2024 7 2025)

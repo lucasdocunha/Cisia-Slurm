@@ -1,27 +1,28 @@
-#!/bin/bash
+#!/bin/bash -l
 # ==============================================================================
 # 01_cpu.sh — Como rodar um job APENAS NA CPU (sem pedir GPU)
 #
 # Como rodar:
-#   mkdir -p saidas
+#   mkdir -p logs saidas
 #   sbatch slurm/01_cpu.sh
 # ==============================================================================
 
 #SBATCH --job-name=exemplo_cpu          # Nome do job no squeue (%x)
-#SBATCH --partition=dev                 # Nome da fila (veja as filas com `sinfo`)
+#SBATCH --partition=gpu                 # Nome da fila (veja as filas com `sinfo`)
 #SBATCH --nodes=1                       # 1 servidor
 #SBATCH --ntasks=1                      # 1 processo principal
 #SBATCH --cpus-per-task=8               # Quantos núcleos de CPU pedir
 #SBATCH --mem=16G                       # Quantidade de memória RAM
 #SBATCH --time=01:00:00                 # Tempo máximo (HH:MM:SS)
-#SBATCH --output=saidas/%x_%j.out       # Log normal (stdout) -> %x=nome, %j=ID
-#SBATCH --error=saidas/%x_%j.err        # Log de erros (stderr)
+#SBATCH --output=logs/%x_%j.out       # Log normal (stdout) -> %x=nome, %j=ID
+#SBATCH --error=logs/%x_%j.err        # Log de erros (stderr)
 
 set -e                                  # Para o script se algum comando falhar
-mkdir -p saidas
+mkdir -p logs saidas
 
-# Ative seu ambiente virtual (ajuste o caminho do seu .venv ou conda)
-# source .venv/bin/activate
+# Ative o env conda (o "source" é obrigatório em job: sem ele o comando conda não existe)
+source /opt/conda/etc/profile.d/conda.sh
+conda activate meu_env               # troque pelo nome do seu env
 
 # IMPORTANTE: limita NumPy/OpenMP/scikit-learn ao número exato de CPUs pedidas
 CPUS="${SLURM_CPUS_PER_TASK:-4}"

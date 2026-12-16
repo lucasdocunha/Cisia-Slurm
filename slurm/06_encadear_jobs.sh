@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/bash 
 # ==============================================================================
 # 06_encadear_jobs.sh — Como rodar um job SOMENTE depois que outro terminar
 #
@@ -11,7 +11,7 @@
 # ==============================================================================
 
 set -e
-mkdir -p saidas
+mkdir -p logs saidas
 
 # 1) Submete o primeiro job e guarda o ID retornado (`--parsable`)
 JOB1=$(sbatch --parsable slurm/01_cpu.sh)

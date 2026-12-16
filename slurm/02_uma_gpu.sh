@@ -1,28 +1,29 @@
-#!/bin/bash
+#!/bin/bash -l
 # ==============================================================================
 # 02_uma_gpu.sh — Como rodar um job em 1 GPU
 #
 # Como rodar:
-#   mkdir -p saidas
+#   mkdir -p logs saidas
 #   sbatch slurm/02_uma_gpu.sh
 # ==============================================================================
 
 #SBATCH --job-name=exemplo_1gpu         # Nome do job
-#SBATCH --partition=dev                 # Fila (confira com `sinfo`)
+#SBATCH --partition=gpu                 # Fila (confira com `sinfo`)
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=6               # CPUs para o DataLoader carregar imagens
 #SBATCH --mem=24G                       # Memória RAM
 #SBATCH --gres=gpu:1                    # Pede 1 GPU (o SLURM escolhe qual GPU está livre)
 #SBATCH --time=04:00:00                 # Tempo máximo
-#SBATCH --output=saidas/%x_%j.out       # Saída normal (.out)
-#SBATCH --error=saidas/%x_%j.err        # Erros e avisos (.err)
+#SBATCH --output=logs/%x_%j.out       # Saída normal (.out)
+#SBATCH --error=logs/%x_%j.err        # Erros e avisos (.err)
 
 set -e
-mkdir -p saidas
+mkdir -p logs saidas
 
-# Ative seu ambiente virtual (descomente a linha do seu ambiente)
-# source .venv/bin/activate
+# Ative o env conda (o "source" é obrigatório em job: sem ele o comando conda não existe)
+source /opt/conda/etc/profile.d/conda.sh
+conda activate meu_env               # troque pelo nome do seu env
 
 export PYTHONUNBUFFERED=1               # Logs sem atraso de buffer
 export OMP_NUM_THREADS=4

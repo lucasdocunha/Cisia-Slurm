@@ -1,27 +1,28 @@
-#!/bin/bash
+#!/bin/bash -l
 # ==============================================================================
 # 03_multi_gpu_pytorch.sh — Como rodar em 2+ GPUs com PyTorch (torchrun / DDP)
 #
 # Como rodar:
-#   mkdir -p saidas
+#   mkdir -p logs saidas
 #   sbatch slurm/03_multi_gpu_pytorch.sh
 # ==============================================================================
 
 #SBATCH --job-name=exemplo_2gpu_pt
-#SBATCH --partition=dev
+#SBATCH --partition=gpu
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=12              # ~6 CPUs por GPU (2 GPUs = 12 CPUs)
 #SBATCH --mem=48G
 #SBATCH --gres=gpu:2                    # Pede 2 GPUs no mesmo servidor
 #SBATCH --time=06:00:00
-#SBATCH --output=saidas/%x_%j.out
-#SBATCH --error=saidas/%x_%j.err
+#SBATCH --output=logs/%x_%j.out
+#SBATCH --error=logs/%x_%j.err
 
 set -e
-mkdir -p saidas
+mkdir -p logs saidas
 
-# source .venv/bin/activate
+source /opt/conda/etc/profile.d/conda.sh
+conda activate meu_env               # troque pelo nome do seu env
 
 export PYTHONUNBUFFERED=1
 export OMP_NUM_THREADS=4
