@@ -44,6 +44,16 @@ SB() { sbatch --parsable "$@"; }
 # Cabeçalho comum dos testes extras (--wrap): ativa o env
 PRE="source /opt/conda/etc/profile.d/conda.sh && conda activate $ENV_NOME && export PYTHONUNBUFFERED=1 &&"
 SHARED=(--partition=shared --gres=mps:14 --cpus-per-task=4 --mem=16G --time=00:30:00)
+# Se o seu usuário ainda não tem acesso ao MPS ("usuario sem no atribuido"),
+# os testes de GPU curtos caem na partição gpu com 1 GPU inteira.
+if ! sbatch --parsable "${SHARED[@]}" --hold -J teste_sonda_mps -o /dev/null --wrap "true" > /tmp/sonda_$$ 2>/dev/null; then
+    echo "⚠️  Sem acesso à partição shared (MPS). Usando --partition=gpu --gres=gpu:1 nos testes curtos."
+    echo "   Para liberar o MPS, fale com o suporte: suporte@ppgia.pucpr.br"
+    SHARED=(--partition=gpu --gres=gpu:1 --cpus-per-task=4 --mem=16G --time=00:30:00)
+else
+    scancel "$(cat /tmp/sonda_$$)"
+fi
+rm -f /tmp/sonda_$$
 
 # ---------- 1) Os scripts do repositório, do jeito que estão ----------
 IDS+=("slurm/01_cpu:$(SB slurm/01_cpu.sh)")
