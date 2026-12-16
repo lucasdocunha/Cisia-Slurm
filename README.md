@@ -69,9 +69,9 @@ cat logs/meu_job_123.err       # Ver se houve algum aviso ou erro
 
 ---
 
-## Partições do CISIA: `gpu`, `shared`, `cpu` e `hpc-test`
+## Partições do CISIA: `gpu`, `shared` e `cpu`
 
-O CISIA (**CLUSTER.IA**) tem **8× NVIDIA H100 SXM5 80GB**, licenciadas com NVIDIA AI Enterprise, distribuídas em **2 nós** (`babbagevm` e `boolevm`, 4 GPUs cada). Cada nó tem, até 124 CPUs por job e até 884G de RAM por job. **As 4 partições usam os mesmos 2 nós**: o que muda são as regras de cada fila.
+O CISIA (**CLUSTER.IA**) tem **8× NVIDIA H100 SXM5 80GB**, licenciadas com NVIDIA AI Enterprise, distribuídas em **2 nós** (`babbagevm` e `boolevm`, 4 GPUs cada). Cada job pode pedir até 124 CPUs por job e até 884G de RAM por job. **As 3 partições usam os mesmos 2 nós**: o que muda são as regras de cada fila.
 
 ```
 $ sinfo -o "%P %a %l %D %c %m %G"
@@ -79,16 +79,15 @@ PARTITION AVAIL TIMELIMIT NODES CPUS MEMORY  GRES
 gpu*      up    infinite  2     124  905000+ gpu:h100:4,mps:h100:100
 shared    up    4:00:00   2     124  905000+ gpu:h100:4,mps:h100:100
 cpu       up    infinite  2     124  905000+ gpu:h100:4,mps:h100:100
-hpc-test  up    20:00     2     124  905000+ gpu:h100:4,mps:h100:100
 ```
 
-| | `gpu` (padrão, `*`) | `shared` | `cpu` | `hpc-test` |
-| :--- | :--- | :--- | :--- | :--- |
-| **Para quê** | Treinos e jobs de verdade com GPU inteira | Testes, inferência leve, notebooks: um **pedaço** da GPU | Só CPU: pré-processamento, scikit-learn, pandas, ETL | **Teste rápido** do script antes do job de verdade |
-| **GPU** | `--gres=gpu:1`, `gpu:2` ou `gpu:4` (ou `gpu:h100:N`) | `--gres=mps:25` (porcentagem dos SMs: 14, 25, 50…; somando 100 no nó) | **Não peça** `--gres` | Confira com `scontrol show partition hpc-test` |
-| **Tempo máximo** | Sem limite | **4h** | Sem limite | **20 min** |
-| **Limites** | `--mem` ≤ 884G, `--cpus-per-task` ≤ 124 | **2 jobs rodando por usuário** | **No máximo 32 CPUs somadas por nó** (todos os jobs da partição `cpu`) | Tempo curto: entra rápido na fila |
-| **Cuidado** | 2 ou 4 GPUs só com multi-GPU de verdade | **A VRAM não é dividida**: se um job estourar a memória, cai. Não misture `gpu:` e `mps:` | Sem `--gres`/`--gpus*` (nem `--gres=gpu:0`) e **sem `--exclusive`**. Programa com CUDA vai na `gpu` ou na `shared` | Só para validar (imports, caminhos, 1 batch), não para rodar experimento |
+| | `gpu` (padrão, `*`) | `shared` | `cpu` |
+| :--- | :--- | :--- | :--- |
+| **Para quê** | Treinos e jobs de verdade com GPU inteira | Testes, inferência leve, notebooks: um **pedaço** da GPU | Só CPU: pré-processamento, scikit-learn, pandas, ETL |
+| **GPU** | `--gres=gpu:1`, `gpu:2` ou `gpu:4` (ou `gpu:h100:N`) | `--gres=mps:25` (porcentagem dos SMs: 14, 25, 50…; somando 100 no nó) | **Não peça** `--gres` |
+| **Tempo máximo** | Sem limite | **4h** | Sem limite |
+| **Limites** | `--mem` ≤ 884G, `--cpus-per-task` ≤ 124 | **2 jobs rodando por usuário** | **No máximo 32 CPUs somadas por nó** (todos os jobs da partição `cpu`) |
+| **Cuidado** | 2 ou 4 GPUs só com multi-GPU de verdade | **A VRAM não é dividida**: se um job estourar a memória, cai. Não misture `gpu:` e `mps:` | Sem `--gres`/`--gpus*` (nem `--gres=gpu:0`) e **sem `--exclusive`**. Programa com CUDA vai na `gpu` ou na `shared` |
 
 Exemplo na `cpu`:
 ```bash
@@ -132,12 +131,7 @@ O cluster é compartilhado, e **dimensionar os recursos é responsabilidade de q
 2. **Escale com provas:** várias GPUs ou dezenas de CPUs só se o framework distribui a carga (PyTorch DDP, RAPIDS Dask…).
 3. **Monitore:** confira nos logs, no `seff` e no `nvidia-smi` que o que você pediu está sendo usado.
 
-Teste rápido na `hpc-test` antes do job longo:
-```bash
-sbatch --partition=hpc-test --time=00:15:00 meu_job.sh --max-steps 10
-```
-
-> Se você não passar `--partition`, o job cai na `gpu` (a padrão). Os nomes válidos são `gpu`, `shared`, `cpu` e `hpc-test`; `-p gpu:1` é inválido.
+> Se você não passar `--partition`, o job cai na `gpu` (a padrão). Os nomes válidos são `gpu`, `shared` e `cpu`; `-p gpu:1` é inválido.
 >
 > Para ver os detalhes atuais de uma fila (limites, QOS, quem pode usar): `scontrol show partition <nome>`.
 >
@@ -159,7 +153,7 @@ sbatch --partition=hpc-test --time=00:15:00 meu_job.sh --max-steps 10
 #SBATCH --mail-type=END,FAIL           # BEGIN, END, FAIL, ALL, TIME_LIMIT_80...
 
 # ---------- Recursos ----------
-#SBATCH --partition=gpu                # gpu | shared | cpu | hpc-test
+#SBATCH --partition=gpu                # gpu | shared | cpu
 #SBATCH --gres=gpu:1                   # shared: --gres=mps:25
 #SBATCH --cpus-per-task=8              # ~6–8 por GPU
 #SBATCH --mem=64G                      # RAM do job (não é VRAM)
@@ -453,9 +447,6 @@ Como usar:
 # Terminal dentro de um job com 25% de uma GPU por 30 min (partição shared)
 srun --partition=shared --gres=mps:25 --cpus-per-task=4 --mem=16G --time=00:30:00 --pty bash -l
 
-# Teste curto (até 20 min) na hpc-test:
-srun --partition=hpc-test --cpus-per-task=4 --mem=16G --time=00:20:00 --pty bash -l
-
 # Ou uma GPU inteira:
 srun --partition=gpu --gres=gpu:1 --cpus-per-task=8 --mem=32G --time=01:00:00 --pty bash -l
 
@@ -490,8 +481,7 @@ srun --jobid=12345 --overlap nvidia-smi        # ver a GPU de um job seu que est
 | Job some sem `.out` | A pasta `logs/` não existe: `mkdir -p logs` |
 | `conda: command not found` | Falta `source /opt/conda/etc/profile.d/conda.sh` |
 | `module: command not found` | Use `#!/bin/bash -l` no shebang |
-| `invalid partition` | Use `gpu`, `shared`, `cpu` ou `hpc-test` |
-| Job na `hpc-test` morreu em 20 min | É o limite dela: use só para testar; o job de verdade vai na `gpu`/`cpu` |
+| `invalid partition` | Use `gpu`, `shared` ou `cpu` |
 | Job fica em `PD` muito tempo | Veja o motivo com `squeue -u $USER` (coluna `REASON`). O cluster tem só 8 GPUs: peça menos ou use a `shared` |
 | `QOSMaxJobsPerUserLimit` | Você já tem 2 jobs rodando na `shared` |
 | `DependencyNeverSatisfied` | O job anterior falhou e o dependente é cancelado sozinho. Veja o log da etapa que falhou e reenvie |

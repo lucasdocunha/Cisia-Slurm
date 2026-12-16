@@ -12,10 +12,9 @@ Levantados em 2026-09-25 no próprio cluster (sinfo, df, module show, página de
 | `gpu` (padrão) | sem limite | `--gres=gpu:1`, `gpu:2` ou `gpu:4` (também aceita `gpu:h100:N`) | `--mem` ≤ 884G, `--cpus-per-task` ≤ 124 |
 | `shared` | 4h | `--gres=mps:<%>` (14, 25, 50…; % dos SMs, total 100 no nó) | 2 jobs rodando por usuário (`QOSMaxJobsPerUserLimit`); **VRAM não é particionada** (OOM derruba o job); `gpu:` e `mps:` no mesmo job = erro de submissão |
 | `cpu` | sem limite | nenhum: sem `--gres`/`--gpus*` (nem `gpu:0`) | só CPU/RAM; **limite agregado de 32 CPUs por nó**; `--exclusive` proibido |
-| `hpc-test` | 20 min | a confirmar (`scontrol show partition hpc-test`) | testes rápidos antes do job real |
 
-- As 4 partições usam os mesmos 2 nós (`sinfo` levantado pelo usuário em 2026-12-16).
-- Nomes válidos: `gpu` (padrão), `shared`, `cpu`, `hpc-test` — `-p gpu:1` é inválido.
+- As 3 partições usam os mesmos 2 nós (`sinfo` levantado pelo usuário em 2026-12-16).
+- Nomes válidos: `gpu` (padrão), `shared`, `cpu` — `-p gpu:1` é inválido.
 - Dependências: `sbatch --dependency=afterok:$JOB1`; filho de pai que falhou fica `DependencyNeverSatisfied` e é cancelado automaticamente. Tipos: `afterok`, `afternotok`, `afterany`, `after`. Template "Pipeline com Dependências" no Job Composer.
 
 ## Software
@@ -52,4 +51,3 @@ Levantados em 2026-09-25 no próprio cluster (sinfo, df, module show, página de
 - Regra de uso consciente: começar pequeno (`cpu` sem GPU; `shared` para testar), escalar só com prova de paralelismo, monitorar uso.
 - Template "Pipeline com Dependências" no Job Composer: variáveis `SCRIPTS_DIR`, `LOGS_DIR`, `EMAIL`.
 - Suporte: suporte@ppgia.pucpr.br (inclusive pedido de módulo novo).
-- `hpc-test` (20 min) aparece no `sinfo` mas não na página de boas-vindas.
