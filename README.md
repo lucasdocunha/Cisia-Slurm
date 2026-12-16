@@ -69,6 +69,127 @@ cat saidas/meu_job_123.err     # Ver se houve algum aviso ou erro
 
 ---
 
+## Guia por tema
+
+Cada tema abaixo traz o trecho mínimo de `#SBATCH` e aponta para o exemplo completo do repositório.
+
+### 1. CPU (sem GPU)
+Para pré-processamento, scikit-learn, pandas etc. Não peça GPU se não vai usar.
+```bash
+#SBATCH --cpus-per-task=8       # núcleos
+#SBATCH --mem=16G               # RAM
+```
+No código, use `int(os.environ["SLURM_CPUS_PER_TASK"])` em `n_jobs`, `num_workers`, `torch.set_num_threads` etc.
+➡️ `slurm/01_cpu.sh` + `scikit/01_cpu_multicore.py`
+
+### 2. Uma GPU
+```bash
+#SBATCH --gres=gpu:1
+#SBATCH --cpus-per-task=6       # ~4–8 CPUs por GPU para o DataLoader
+#SBATCH --mem=24G
+```
+O SLURM define o `CUDA_VISIBLE_DEVICES` sozinho; no código basta usar `cuda:0`.
+➡️ `slurm/02_uma_gpu.sh` + `pytorch/01_basico_gpu.py` / `tensorflow/01_basico_gpu.py`
+
+### 3. Multi-GPU (mesmo servidor)
+```bash
+#SBATCH --nodes=1
+#SBATCH --gres=gpu:2
+#SBATCH --cpus-per-task=12
+srun torchrun --standalone --nproc_per_node=2 pytorch/03_multi_gpu_ddp.py   # PyTorch
+python -u tensorflow/03_multi_gpu.py                                        # TF (MirroredStrategy)
+```
+Só vale a pena se 1 GPU já está no limite. Antes, teste com 1 GPU. Só o `rank 0` salva e imprime.
+➡️ `slurm/03_multi_gpu_pytorch.sh`, `slurm/04_multi_gpu_tensorflow.sh`
+
+### 4. Dividir o trabalho em vários jobs
+Em vez de um job gigante de 3 dias, quebre em pedaços menores: eles entram na fila mais rápido e, se um falhar, você perde só aquele pedaço.
+- **Vários experimentos independentes** (seeds, hiperparâmetros, folds, partes do dataset) → **job array** (item 5).
+- **Etapas em sequência** (pré-processar → treinar → avaliar) → **dependência** (item 6).
+- **Um treino longo** → rode em blocos de algumas horas com **checkpoint** e retome no próximo job (item 7).
+
+Exemplo de dividir um dataset em 4 partes com array:
+```python
+import os
+parte = int(os.environ.get("SLURM_ARRAY_TASK_ID", 0))
+total = int(os.environ.get("SLURM_ARRAY_TASK_COUNT", 1))
+meus_arquivos = arquivos[parte::total]   # cada job processa 1/4 dos arquivos
+```
+
+### 5. Job array
+Um único `sbatch` cria N jobs iguais, mudando só o índice `$SLURM_ARRAY_TASK_ID`.
+```bash
+#SBATCH --array=0-4%2                    # índices 0..4, no máximo 2 ao mesmo tempo
+#SBATCH --output=saidas/%x_%A_%a.out     # %A = ID do array, %a = índice
+SEEDS=(42 7 123 2024 99)
+python -u treino.py --seed ${SEEDS[$SLURM_ARRAY_TASK_ID]}
+```
+Use o `%N` para não ocupar todas as GPUs do grupo. Cancelar só um item: `scancel 12345_3`.
+➡️ `slurm/05_array_seeds.sh`
+
+### 6. Dependência entre jobs
+```bash
+JOB1=$(sbatch --parsable prepara.sh)
+JOB2=$(sbatch --parsable --dependency=afterok:$JOB1 treina.sh)   # só se o JOB1 deu certo
+sbatch --dependency=afterany:$JOB2 avalia.sh                    # quando o JOB2 terminar, com erro ou não
+```
+Outras: `afternotok` (só se falhou), `singleton` (um job com o mesmo nome por vez). Com arrays: `afterok:$ARRAY_ID` espera todos os índices.
+➡️ `slurm/06_encadear_jobs.sh`
+
+### 7. Tempo de execução (`--time`)
+```bash
+#SBATCH --time=04:00:00          # HH:MM:SS  (ou D-HH:MM:SS, ex.: 1-12:00:00)
+```
+- Ao estourar o tempo, o job é **morto** (`TIMEOUT`). Peça um pouco mais do que o esperado, mas não exagere: jobs curtos começam antes.
+- O limite máximo de cada fila aparece em `sinfo` (coluna `TIMELIMIT`).
+- Para ser avisado antes do fim e salvar checkpoint: `#SBATCH --signal=B:USR1@120` + `--requeue`.
+- Para **começar mais tarde**: `#SBATCH --begin=22:00` ou `--begin=now+2hours`.
+➡️ `slurm/07_pausa_e_requeue.sh` + `*/02_checkpoint_e_resume.py`
+
+### 8. Ler/baixar da internet
+Os nós de computação podem **não ter acesso à internet** (ou ter acesso limitado). Regra segura: **baixe antes, no nó de login, e rode depois na fila.**
+```bash
+# No nó de login:
+mkdir -p ~/dados && wget -P ~/dados https://exemplo.com/dataset.zip
+pip install pacote                         # instalar pacotes também é no login
+huggingface-cli download bert-base-uncased --local-dir ~/modelos/bert   # modelos do HF
+```
+No job, aponte para o local e evite downloads:
+```bash
+export HF_HOME=$HOME/.cache/huggingface    # usa o cache já baixado
+export HF_HUB_OFFLINE=1                    # não tenta acessar a internet
+export TORCH_HOME=$HOME/.cache/torch       # pesos do torchvision
+```
+Se a fila tiver internet, mesmo assim baixe **uma vez** (não em cada job do array) e reaproveite.
+
+### 9. Conda env
+```bash
+# Uma vez, no nó de login:
+module load anaconda 2>/dev/null || true   # se o cluster usar módulos (veja `module avail`)
+conda create -n meu_env python=3.11 -y
+conda activate meu_env
+pip install torch scikit-learn tensorflow
+```
+No script `sbatch` (o shell do job não carrega o `.bashrc`, então inicialize o conda):
+```bash
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate meu_env
+python -u treino.py
+```
+Dicas: `conda env export > environment.yml` para reproduzir o ambiente; ambientes ocupam muito espaço, então limpe com `conda clean -a`. Se não usar conda, o `.venv` acima funciona igual (`source .venv/bin/activate`).
+
+### 10. Afins: variáveis úteis dentro do job
+| Variável | O que é |
+| :--- | :--- |
+| `SLURM_JOB_ID` | ID do job (bom para nomear pastas de resultado) |
+| `SLURM_CPUS_PER_TASK` | Núcleos que você pediu |
+| `SLURM_ARRAY_TASK_ID` | Índice do array |
+| `CUDA_VISIBLE_DEVICES` | GPUs entregues ao job (não altere!) |
+| `SLURM_SUBMIT_DIR` | Pasta de onde você deu `sbatch` |
+| `SLURM_TMPDIR` / `/tmp` | Disco local do nó (se existir), mais rápido para datasets com muitos arquivos pequenos |
+
+---
+
 ## 5 regras de ouro no SLURM (resumo rápido)
 
 1. **Sempre use `python -u`** (unbuffered) para os prints aparecerem na hora no `.out`.
