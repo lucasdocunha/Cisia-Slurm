@@ -12,7 +12,7 @@ Exemplos completos no repositório: `slurm/03`–`07`, `pytorch/02_checkpoint_e_
 
 - Vários experimentos independentes (seeds, folds, grid, partes do dataset) num loop dentro de um único job → sugerir `--array=0-N%K`, com `%K` limitando paralelos (2 nós × 4 GPUs = 8 GPUs no cluster todo: `%K` pequeno).
 - Logs de array: `logs/%x_%A_%a.out`; cada índice grava em saída própria (`saidas/..._${SLURM_ARRAY_TASK_ID}`), nunca no mesmo arquivo.
-- Etapas em sequência (preparar → treinar → avaliar) → jobs separados com `--dependency=afterok:$ID` (`sbatch --parsable`). Lembrar: filho de pai que falhou fica `DependencyNeverSatisfied` e precisa de `scancel`.
+- Etapas em sequência (preparar → treinar → avaliar) → jobs separados com `--dependency=afterok:$ID` (`sbatch --parsable`). Lembrar: filho de pai que falhou fica `DependencyNeverSatisfied` e é cancelado automaticamente; ver o log do pai antes de reenviar.
 - Download/preparo feito por todos os índices do array → mover para um job anterior (dependência) ou para o Shell Access.
 
 ## Multi-GPU

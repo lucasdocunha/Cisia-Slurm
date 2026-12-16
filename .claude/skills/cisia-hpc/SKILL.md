@@ -72,7 +72,7 @@ Quando o usuário colar um erro ou estado do job:
 | `EIO` / `Input/output error` no `close()` | escrita binária pesada no NFS → disco local |
 | `invalid partition` | partição diferente de `gpu`/`shared`/`cpu`/`hpc-test` |
 | `QOSMaxJobsPerUserLimit` | > 2 jobs na `shared` |
-| `DependencyNeverSatisfied` | job pai falhou; `scancel` no filho |
+| `DependencyNeverSatisfied` | job pai falhou; o filho é cancelado sozinho — ver log do pai |
 | `CUDA out of memory` na `shared` | VRAM não é particionada pelo MPS |
 | `Address already in use` | porta fixa de serviço (ver [servicos.md](servicos.md)) |
 | `.out` vazio durante o job | saída bufferizada (`python -u`) |

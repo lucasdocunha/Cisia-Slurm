@@ -71,7 +71,7 @@ cat logs/meu_job_123.err       # Ver se houve algum aviso ou erro
 
 ## Partições do CISIA: `gpu`, `shared`, `cpu` e `hpc-test`
 
-O CISIA tem **2 nós** (`babbagevm` e `boolevm`). Cada um tem **4× NVIDIA H100 80GB**, até 124 CPUs por job e até 884G de RAM por job. **As 4 partições usam os mesmos 2 nós**: o que muda são as regras de cada fila.
+O CISIA (**CLUSTER.IA**) tem **8× NVIDIA H100 SXM5 80GB**, licenciadas com NVIDIA AI Enterprise, distribuídas em **2 nós** (`babbagevm` e `boolevm`, 4 GPUs cada). Cada nó tem, até 124 CPUs por job e até 884G de RAM por job. **As 4 partições usam os mesmos 2 nós**: o que muda são as regras de cada fila.
 
 ```
 $ sinfo -o "%P %a %l %D %c %m %G"
@@ -87,8 +87,8 @@ hpc-test  up    20:00     2     124  905000+ gpu:h100:4,mps:h100:100
 | **Para quê** | Treinos e jobs de verdade com GPU inteira | Testes, inferência leve, notebooks: um **pedaço** da GPU | Só CPU: pré-processamento, scikit-learn, pandas, ETL | **Teste rápido** do script antes do job de verdade |
 | **GPU** | `--gres=gpu:1`, `gpu:2` ou `gpu:4` (ou `gpu:h100:N`) | `--gres=mps:25` (porcentagem dos SMs: 14, 25, 50…; somando 100 no nó) | **Não peça** `--gres` | Confira com `scontrol show partition hpc-test` |
 | **Tempo máximo** | Sem limite | **4h** | Sem limite | **20 min** |
-| **Limites** | `--mem` ≤ 884G, `--cpus-per-task` ≤ 124 | **2 jobs rodando por usuário** | `--cpus-per-task` ≤ 124 | Tempo curto: entra rápido na fila |
-| **Cuidado** | 2 ou 4 GPUs só com multi-GPU de verdade | **A VRAM não é dividida**: se um job estourar a memória, cai. Não misture `gpu:` e `mps:` | Divide CPU e RAM dos nós com os jobs de GPU: peça só o que usa | Só para validar (imports, caminhos, 1 batch), não para rodar experimento |
+| **Limites** | `--mem` ≤ 884G, `--cpus-per-task` ≤ 124 | **2 jobs rodando por usuário** | **No máximo 32 CPUs somadas por nó** (todos os jobs da partição `cpu`) | Tempo curto: entra rápido na fila |
+| **Cuidado** | 2 ou 4 GPUs só com multi-GPU de verdade | **A VRAM não é dividida**: se um job estourar a memória, cai. Não misture `gpu:` e `mps:` | Sem `--gres`/`--gpus*` (nem `--gres=gpu:0`) e **sem `--exclusive`**. Programa com CUDA vai na `gpu` ou na `shared` | Só para validar (imports, caminhos, 1 batch), não para rodar experimento |
 
 Exemplo na `cpu`:
 ```bash
@@ -101,9 +101,36 @@ Exemplo na `cpu`:
 Exemplo na `shared`:
 ```bash
 #SBATCH --partition=shared
-#SBATCH --gres=mps:25          # 25% da GPU
+#SBATCH --gres=mps:25          # 25% da GPU (NÃO use gpu:h100:1 aqui)
 #SBATCH --time=02:00:00        # no máximo 04:00:00
 ```
+
+**Quanto pedir na `shared`** (`mps` é a % dos núcleos/SMs da GPU, total 100, dividido entre todos):
+
+| `--gres=` | Fração | Uso recomendado |
+| :--- | :--- | :--- |
+| `mps:14` | ~1/7 | Inferência leve, notebooks, validação de código, testes rápidos |
+| `mps:25` | ~1/4 | Fine-tuning de modelos pequenos, uso moderado de CUDA |
+| `mps:50` | 1/2 | Treino de modelos médios, uso intensivo mas não exclusivo |
+
+Antes de usar a `shared`, saiba que:
+- **A VRAM não é dividida.** O `mps` controla só os SMs, e todos os jobs disputam os 80GB. Se faltar, o job cai com OOM. Teste com batches pequenos.
+- Outros usuários estão **na mesma GPU**: um bug que ocupa 100% dos SMs ou toda a VRAM atrapalha os colegas.
+- No máximo **2 jobs rodando** por usuário (os demais ficam em `QOSMaxJobsPerUserLimit`) e **4h** por job.
+
+Para ver quanto da `shared` está livre agora:
+```bash
+squeue -p shared -o "%.8i %.10u %.8T %.6D %b"   # jobs na shared e quanto MPS cada um usa
+scontrol show node boolevm | grep -i mps        # MPS total/alocado do nó
+```
+
+**Hora de migrar para a `gpu`:** quando precisar de GPU exclusiva, dos 80GB inteiros de VRAM, de várias GPUs (`gpu:h100:2`+) ou de mais de 4h.
+
+### Uso consciente (regra do cluster)
+O cluster é compartilhado, e **dimensionar os recursos é responsabilidade de quem submete**. Pedir `gpu:4` para um código que não foi feito para multi-GPU não deixa nada mais rápido: só deixa H100 ociosas e trava a fila dos colegas.
+1. **Comece pequeno:** sem GPU → `cpu`. Com GPU → recurso modesto, testando na `shared`.
+2. **Escale com provas:** várias GPUs ou dezenas de CPUs só se o framework distribui a carga (PyTorch DDP, RAPIDS Dask…).
+3. **Monitore:** confira nos logs, no `seff` e no `nvidia-smi` que o que você pediu está sendo usado.
 
 Teste rápido na `hpc-test` antes do job longo:
 ```bash
@@ -145,7 +172,7 @@ sbatch --partition=hpc-test --time=00:15:00 meu_job.sh --max-steps 10
 ##SBATCH --signal=B:USR1@120           # avisa o bash 2 min antes do fim do --time
 ##SBATCH --requeue                     # pode voltar para a fila
 ##SBATCH --nodelist=babbagevm          # forçar um nó (evite: só se precisar)
-##SBATCH --exclusive                   # nó inteiro (só com motivo forte!)
+##SBATCH --exclusive                   # nó inteiro (só com motivo forte; proibido na partição cpu)
 # Dica: "##SBATCH" fica desativado (comentado); tire um "#" para ligar.
 
 source /opt/conda/etc/profile.d/conda.sh
@@ -232,7 +259,11 @@ JOB1=$(sbatch --parsable prepara.sh)
 JOB2=$(sbatch --parsable --dependency=afterok:$JOB1 treina.sh)   # só se o JOB1 deu certo
 sbatch --dependency=afterany:$JOB2 avalia.sh                    # quando o JOB2 terminar, com erro ou não
 ```
-Outras: `afternotok` (só se falhou), `singleton` (um job com o mesmo nome por vez). Com arrays: `afterok:$ARRAY_ID` espera todos os índices.
+Outras: `afternotok` (só se falhou, ex.: job de limpeza/aviso), `after` (assim que o outro **começar**), `singleton` (um job com o mesmo nome por vez). Com arrays: `afterok:$ARRAY_ID` espera todos os índices.
+Se o pai falhar, os filhos com `afterok` ficam em `DependencyNeverSatisfied` e **são cancelados automaticamente**: veja o log da etapa que falhou antes de reenviar. Na coluna `REASON`, `Dependency` é o esperado (está aguardando o pai).
+
+**Pelo Job Composer:** New Job → From Template → **"Pipeline com Dependências"**. Edite `SCRIPTS_DIR`, `LOGS_DIR`, `EMAIL` e os recursos de cada etapa, e dê Submit: as 3 etapas entram encadeadas.
+
 ➡️ `slurm/06_encadear_jobs.sh`
 
 ### 7. Tempo de execução (`--time`)
@@ -308,12 +339,20 @@ Painel web (**Open OnDemand**): **https://clusteria.ppgia.pucpr.br/pun/sys/dashb
 
 | Menu do painel | Para que serve |
 | :--- | :--- |
-| **Clusters → HPC CISIA Shell Access** | Terminal no `boolevm`, só para preparação |
-| **Files → Home Directory** | Enviar/baixar arquivos e editar scripts. Pastas com mais de 1.000 arquivos travam essa aba |
+| **Clusters → HPC CLUSTER.IA Shell Access** | Terminal no `boolevm`, só para preparação |
+| **Files** | Navegar, enviar e baixar arquivos em **Home Directory** (pessoal), **Projects** (projetos compartilhados), **Datasets** e **Storage - SeuUsuario** (armazenamento dedicado). Pastas com milhares de arquivos **congelam** essa aba: abra-as só pelo terminal |
 | **Jobs → Active Jobs** | Ver e cancelar seus jobs |
 | **Jobs → Job Composer** | Criar jobs a partir de modelos, incluindo o "Pipeline com Dependências" |
 
 > Leia a página de boas-vindas do dashboard: avisos de manutenção e regras novas aparecem lá.
+>
+> **Suporte:** suporte@ppgia.pucpr.br (para dúvidas ou para pedir um software/módulo que não dá para instalar via conda).
+
+**Módulos de sistema:** `module avail` lista os softwares otimizados pela TI, `module load nome/versao` carrega um (no script, só com `#!/bin/bash -l`) e `module purge` descarrega tudo.
+
+**Containers:** `apptainer pull x.sif docker://imagem` no terminal e `apptainer exec --nv x.sif python script.py` no job. Para containers NVIDIA NGC, sem chave de API: `sudo ngc-pull nvcr.io/nvaie/pytorch:24.03-py3`, que grava em `/datasets/containers_ngc/`.
+
+> O exemplo oficial do dashboard grava `--output=%x_%j.out` na raiz. Este guia recomenda `logs/%x_%j.out` para não acumular centenas de arquivos no projeto.
 
 ---
 
@@ -455,7 +494,7 @@ srun --jobid=12345 --overlap nvidia-smi        # ver a GPU de um job seu que est
 | Job na `hpc-test` morreu em 20 min | É o limite dela: use só para testar; o job de verdade vai na `gpu`/`cpu` |
 | Job fica em `PD` muito tempo | Veja o motivo com `squeue -u $USER` (coluna `REASON`). O cluster tem só 8 GPUs: peça menos ou use a `shared` |
 | `QOSMaxJobsPerUserLimit` | Você já tem 2 jobs rodando na `shared` |
-| `DependencyNeverSatisfied` | O job anterior falhou. Dê `scancel` no dependente e reenvie |
+| `DependencyNeverSatisfied` | O job anterior falhou e o dependente é cancelado sozinho. Veja o log da etapa que falhou e reenvie |
 | `Input/output error` (EIO) ao salvar | Escrita pesada no NFS. Mande o cache para o `$TMPDIR` ou `/scratch` |
 | `.out` vazio por muito tempo | Use `python -u` / `PYTHONUNBUFFERED=1` |
 | Job morreu por `TIMEOUT` | Use checkpoints e o `07_pausa_e_requeue.sh` |
