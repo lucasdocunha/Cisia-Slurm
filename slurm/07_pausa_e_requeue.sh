@@ -29,7 +29,7 @@ set -e
 mkdir -p logs saidas
 
 source /opt/conda/etc/profile.d/conda.sh
-conda activate meu_env               # troque pelo nome do seu env
+conda activate "${CONDA_ENV:-meu_env}"   # troque "meu_env" pelo seu env (ou: CONDA_ENV=nome sbatch ...)
 export PYTHONUNBUFFERED=1
 
 # Quando o SLURM enviar SIGUSR1 (ou SIGTERM), avisamos o Python e esperamos ele salvar

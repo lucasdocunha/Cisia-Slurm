@@ -27,6 +27,10 @@
 set -e
 mkdir -p logs saidas
 
+source /opt/conda/etc/profile.d/conda.sh
+conda activate "${CONDA_ENV:-meu_env}"   # troque "meu_env" pelo seu env (ou: CONDA_ENV=nome sbatch ...)
+export PYTHONUNBUFFERED=1
+
 # Lista das 5 seeds (o índice vem de SLURM_ARRAY_TASK_ID)
 SEEDS=(42 123 2024 7 2025)
 SEED="${SEEDS[${SLURM_ARRAY_TASK_ID:-0}]}"

@@ -27,6 +27,17 @@ cat logs/meu_job_123.err       # Ver se houve algum aviso ou erro
 
 ---
 
+## Testar tudo de uma vez no CISIA
+
+No Shell Access, na raiz do repositório:
+```bash
+bash testar_tudo.sh meu_env              # submete todos os exemplos
+bash testar_tudo.sh meu_env --sem-multi  # mesmo, sem os testes de 2 GPUs
+```
+O script confere se o env tem `torch`, `scikit-learn`, `joblib`, `numpy` e `tensorflow`, e submete cada exemplo. Sempre que possível usa a `shared` (`mps:14`) e a `cpu`. Ele também testa a retomada por checkpoint (roda 2× em cadeia), o array, as dependências e o sinal antes do timeout. No fim, um job de relatório grava `logs/teste_RELATORIO_<id>.out` com ✔/✘ por teste.
+
+---
+
 ## Mapa dos arquivos (1 arquivo = 1 conceito)
 
 ### 1. Scripts SLURM (`slurm/`)

@@ -22,7 +22,7 @@ mkdir -p logs saidas
 
 # Ative o env conda (o "source" é obrigatório em job: sem ele o comando conda não existe)
 source /opt/conda/etc/profile.d/conda.sh
-conda activate meu_env               # troque pelo nome do seu env
+conda activate "${CONDA_ENV:-meu_env}"   # troque "meu_env" pelo seu env (ou: CONDA_ENV=nome sbatch ...)
 
 # IMPORTANTE: limita NumPy/OpenMP/scikit-learn ao número exato de CPUs pedidas
 CPUS="${SLURM_CPUS_PER_TASK:-4}"
