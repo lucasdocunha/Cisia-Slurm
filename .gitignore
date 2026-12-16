@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+saidas/
+checkpoints/
+*.out
+*.err
+*.pt
+*.ckpt
+*.keras
+*.joblib

@@ -1,0 +1,37 @@
+#!/bin/bash
+# ==============================================================================
+# 05_array_seeds.sh — Como rodar várias seeds de uma vez com Job Array
+#
+# Como rodar:
+#   mkdir -p saidas
+#   sbatch slurm/05_array_seeds.sh
+#
+# Como funciona `--array=0-4%2`:
+#   - `0-4` cria 5 jobs (SLURM_ARRAY_TASK_ID = 0, 1, 2, 3, 4)
+#   - `%2`  roda no máximo 2 ao mesmo tempo (perfeito para 2 GPUs!)
+#   - `%A`  = ID geral do array | `%a` = número da tarefa (0..4)
+# ==============================================================================
+
+#SBATCH --job-name=treino_5seeds
+#SBATCH --partition=dev
+#SBATCH --array=0-4%2
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=6
+#SBATCH --mem=24G
+#SBATCH --gres=gpu:1
+#SBATCH --time=04:00:00
+#SBATCH --output=saidas/%x_%A_%a.out    # 1 arquivo .out separado para cada seed
+#SBATCH --error=saidas/%x_%A_%a.err     # 1 arquivo .err separado para cada seed
+
+set -e
+mkdir -p saidas
+
+# Lista das 5 seeds (o índice vem de SLURM_ARRAY_TASK_ID)
+SEEDS=(42 123 2024 7 2025)
+SEED="${SEEDS[${SLURM_ARRAY_TASK_ID:-0}]}"
+
+echo "Rodando tarefa ${SLURM_ARRAY_TASK_ID:-0} -> SEED = $SEED"
+
+# Cada seed salva em sua própria pasta para não sobrescrever a outra
+python -u pytorch/02_checkpoint_e_resume.py --seed "$SEED" --ckpt-dir "checkpoints/seed_${SEED}"

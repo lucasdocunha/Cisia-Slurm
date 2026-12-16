@@ -1,0 +1,34 @@
+#!/bin/bash
+# ==============================================================================
+# 01_cpu.sh — Como rodar um job APENAS NA CPU (sem pedir GPU)
+#
+# Como rodar:
+#   mkdir -p saidas
+#   sbatch slurm/01_cpu.sh
+# ==============================================================================
+
+#SBATCH --job-name=exemplo_cpu          # Nome do job no squeue (%x)
+#SBATCH --partition=dev                 # Nome da fila (veja as filas com `sinfo`)
+#SBATCH --nodes=1                       # 1 servidor
+#SBATCH --ntasks=1                      # 1 processo principal
+#SBATCH --cpus-per-task=8               # Quantos núcleos de CPU pedir
+#SBATCH --mem=16G                       # Quantidade de memória RAM
+#SBATCH --time=01:00:00                 # Tempo máximo (HH:MM:SS)
+#SBATCH --output=saidas/%x_%j.out       # Log normal (stdout) -> %x=nome, %j=ID
+#SBATCH --error=saidas/%x_%j.err        # Log de erros (stderr)
+
+set -e                                  # Para o script se algum comando falhar
+mkdir -p saidas
+
+# Ative seu ambiente virtual (ajuste o caminho do seu .venv ou conda)
+# source .venv/bin/activate
+
+# IMPORTANTE: limita NumPy/OpenMP/scikit-learn ao número exato de CPUs pedidas
+CPUS="${SLURM_CPUS_PER_TASK:-4}"
+export OMP_NUM_THREADS="$CPUS"
+export MKL_NUM_THREADS="$CPUS"
+export OPENBLAS_NUM_THREADS="$CPUS"
+export PYTHONUNBUFFERED=1               # Faz prints aparecerem em tempo real no .out
+
+echo "Rodando em $(hostname) com $CPUS CPUs..."
+python -u scikit/01_cpu_multicore.py
