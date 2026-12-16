@@ -319,6 +319,46 @@ Painel web (**Open OnDemand**): **https://clusteria.ppgia.pucpr.br/pun/sys/dashb
 
 ---
 
+## Boas práticas: datasets, modelos e salvamentos
+
+### Datasets
+- Ficam **sempre** em `/datasets/<nome_descritivo>/`, que é compartilhado com todo o cluster. Use nomes que digam o que é: `chest_xray_2024`, não `dados` ou `teste`.
+- Layout padrão:
+  ```
+  /datasets/<nome>/
+  ├── README.md     # origem, licença, dono ($USER), data, formato, nº de itens
+  ├── lote_001/     # ≤ 1.000 arquivos por pasta
+  └── lote_002/
+  ```
+- **O job só lê de `/datasets`.** Criar ou atualizar um dataset é um passo separado e consciente. O que for intermediário ou derivado vai para `saidas/`, e só o dataset **final** entra em `/datasets`.
+- Não leia dados de caminhos de outra máquina (`C:\`, `/mnt/c`, a sua workstation) nem baixe da internet a cada execução.
+- Milhares de arquivos pequenos lidos um a um pesam no NFS: empacote em parquet ou tar/webdataset, ou copie para o `$TMPDIR` no começo do job.
+
+### Modelos
+- **Carregar, nesta ordem:**
+  1. O que o cluster já tem: `/datasets/ai_models/` (ex.: `/datasets/ai_models/ollama`) e `/datasets/containers_ngc/*.sif`.
+  2. Seus modelos já treinados: `/projects/models/$USER/...`.
+  3. Só se não existir: baixar para o **cache local do job** (`$TMPDIR`/`/scratch`), nunca para o `$HOME`.
+- **Salvar o modelo final** com versão no nome e uma ficha:
+  ```
+  /projects/models/$USER/<projeto>/<nome>_<AAAA-MM-DD>_<jobid>/
+  ├── MODELO.md     # modelo base, dataset (caminho), commit, job id, hiperparâmetros, métricas
+  └── model.safetensors / adapter / save_pretrained(...)
+  ```
+- Não salve o modelo final em `/home/$USER`, em `/tmp` ou `/scratch` (são apagados no fim do job) nem dentro de `/datasets`.
+- Escolha as GPUs pelo tamanho do modelo: o que cabe em uma H100 (80GB) roda com `gpu:1`.
+
+### Salvamentos e checkpoints
+- **Checkpoint atômico:** grave em `ckpt.tmp` e depois `os.replace("ckpt.tmp", "ckpt.pt")`. Se o job cair no meio, o arquivo anterior continua inteiro.
+- **Checkpoints intermediários ficam no disco local.** Copie para `/projects/models` só no fim, ou a cada N checkpoints, mantendo poucos. Salvar a cada step direto no NFS deixa o job lento e pode dar `EIO`.
+- **Retome sozinho:** no início do script, se existir checkpoint, carregue e continue (veja `*/02_checkpoint_e_resume.py`).
+- **Saídas** (CSV, predições, figuras) vão em `saidas/`, com nome que inclua o job (`saidas/preds_${SLURM_JOB_ID}.csv`). Em array, use um arquivo por índice.
+- **Caminhos por argumento ou variável de ambiente**, não fixos no código. Assim o mesmo script roda no CISIA, no SICRET-2 e no seu PC.
+- Em multi-GPU, **só o rank 0** salva.
+- **Log no stdout**, não em arquivo próprio: o SLURM grava em `logs/`. O `.out` deve ter cabeçalho (job, nó, GPU, env, commit, argumentos), progresso com ETA, rodapé (o que foi salvo e onde, duração, código de saída) e as métricas finais.
+
+---
+
 ## Testes rápidos e sessão interativa
 
 ```bash
