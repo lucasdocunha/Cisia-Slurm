@@ -1,5 +1,11 @@
 # Guia Simples de SLURM (CISIA & Clusters GPU)
 
+> 👋 **Oi! Seja bem-vindo(a)!**
+>
+> Este é um pequeno guia de como codificar e usar o **SLURM** nos servidores da **PUCPR**. Ele segue o padrão do **CISIA** (cluster do PPGIA), mas também serve para outros ambientes e servidores que usam SLURM (como o **SICRET-2**). Só confira os nomes das filas e os limites de cada lugar com `sinfo` antes de enviar seus jobs.
+>
+> Não precisa ler tudo de uma vez: copie o exemplo mais parecido com o seu caso, ajuste e mande para a fila. Bons experimentos! 🚀
+
 Exemplos **curtos, independentes e comentados** (um arquivo para cada coisa) mostrando como rodar jobs no **SLURM** usando **CPU**, **1 GPU**, **Multi-GPU**, **logs separados (`.out` e `.err`)** e **checkpoints com retomada automática** em **PyTorch**, **scikit-learn** e **TensorFlow**.
 
 ---
@@ -70,3 +76,77 @@ cat saidas/meu_job_123.err     # Ver se houve algum aviso ou erro
 3. **Nunca use `n_jobs=-1`** no scikit-learn: leia `SLURM_CPUS_PER_TASK` para não derrubar o nó.
 4. **Salve checkpoints de forma atômica:** grave primeiro em `arquivo.tmp` e depois faça `os.replace("arquivo.tmp", "arquivo.pt")` — assim o checkpoint nunca corrompe se o job for cortado no meio.
 5. **Em Multi-GPU (DDP), só o `rank 0` salva arquivos e imprime logs**, para não haver dois processos escrevendo no mesmo arquivo ao mesmo tempo.
+
+---
+
+## Acessando o cluster do CISIA
+
+O CISIA tem um painel web (**Open OnDemand**) em:
+**https://clusteria.ppgia.pucpr.br/pun/sys/dashboard**
+
+Entre com seu usuário do cluster (é preciso estar na rede da PUCPR ou na VPN). Pelo painel você consegue:
+
+| Menu do painel | Para que serve |
+| :--- | :--- |
+| **Files → Home Directory** | Enviar/baixar arquivos (código, datasets pequenos) e editar scripts direto no navegador |
+| **Clusters → Shell Access** | Abrir um terminal no nó de login, sem precisar de cliente SSH |
+| **Jobs → Active Jobs** | Ver seus jobs na fila/rodando (o mesmo que `squeue -u $USER`) e cancelá-los |
+| **Jobs → Job Composer** | Criar e enviar um script `sbatch` a partir de um modelo |
+| **Interactive Apps** (se disponível) | Abrir sessões interativas (ex.: Jupyter) que já rodam como um job do SLURM |
+
+> As instruções e avisos oficiais (filas disponíveis, limites de tempo/GPU, manutenções) ficam na página inicial do dashboard: **leia sempre antes de enviar jobs grandes**.
+
+Pelo terminal você também pode usar SSH normalmente (`ssh seu_usuario@<endereço-do-login>`).
+
+### Regras de convivência no nó de login
+- O nó de login serve para **editar arquivos, criar ambientes e enviar jobs**. **Não rode treinos nele!** Todo processamento pesado vai pela fila (`sbatch`/`srun`).
+- Peça só os recursos que você vai usar (GPU, CPU, memória e tempo). Recurso pedido e parado é recurso que outro colega não pode usar.
+
+---
+
+## Preparando o ambiente Python (uma vez só)
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
+pip install torch scikit-learn tensorflow   # instale só o que for usar
+```
+
+Depois, nos scripts `slurm/*.sh`, descomente a linha `source .venv/bin/activate`.
+
+---
+
+## Testes rápidos e sessão interativa
+
+```bash
+# Abre um terminal DENTRO de um nó com 1 GPU por 30 min (ótimo para depurar)
+srun --partition=dev --gres=gpu:1 --cpus-per-task=4 --mem=16G --time=00:30:00 --pty bash
+
+# Já dentro do nó:
+nvidia-smi
+python -u pytorch/01_basico_gpu.py
+exit   # libera a GPU assim que terminar!
+```
+
+## Conferindo o que já rodou
+
+```bash
+sacct -u $USER --starttime today --format=JobID,JobName,State,Elapsed,MaxRSS,ExitCode
+seff 12345   # eficiência de CPU/memória de um job finalizado (se disponível)
+```
+
+> Use o `seff`/`sacct` para calibrar o `--mem` e o `--time` dos próximos jobs.
+
+---
+
+## Dúvidas comuns
+
+| Problema | O que fazer |
+| :--- | :--- |
+| Job fica em `PD` muito tempo | Veja o motivo em `squeue -u $USER` (coluna `NODELIST(REASON)`); talvez peça menos GPU/tempo |
+| `invalid partition` | Rode `sinfo` e troque `--partition=dev` pela fila certa do seu cluster |
+| `.out` vazio por muito tempo | Use `python -u` / `PYTHONUNBUFFERED=1` |
+| Job morreu por `TIMEOUT` | Use checkpoints (`*_checkpoint_e_resume.py`) e o exemplo `07_pausa_e_requeue.sh` |
+| `CUDA out of memory` | Diminua o batch size ou peça uma GPU maior (se existir fila para isso) |
+| `OUT_OF_MEMORY` (RAM) | Aumente `--mem` ou reduza `num_workers` do DataLoader |
