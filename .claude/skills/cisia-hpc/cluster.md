@@ -11,8 +11,11 @@ Levantados em 2026-09-25 no próprio cluster (sinfo, df, module show, página de
 |---|---|---|---|
 | `gpu` (padrão) | sem limite | `--gres=gpu:1`, `gpu:2` ou `gpu:4` (também aceita `gpu:h100:N`) | `--mem` ≤ 884G, `--cpus-per-task` ≤ 124 |
 | `shared` | 4h | `--gres=mps:<%>` (14, 25, 50…; % dos SMs, total 100 no nó) | 2 jobs rodando por usuário (`QOSMaxJobsPerUserLimit`); **VRAM não é particionada** (OOM derruba o job); `gpu:` e `mps:` no mesmo job = erro de submissão |
+| `cpu` | sem limite | nenhum (não pedir `--gres`) | jobs só de CPU; `--cpus-per-task` ≤ 124 |
+| `hpc-test` | 20 min | a confirmar (`scontrol show partition hpc-test`) | testes rápidos antes do job real |
 
-- Nome de partição é só `gpu` ou `shared` — `-p gpu:1` é inválido.
+- As 4 partições usam os mesmos 2 nós (`sinfo` levantado pelo usuário em 2026-12-16).
+- Nomes válidos: `gpu` (padrão), `shared`, `cpu`, `hpc-test` — `-p gpu:1` é inválido.
 - Dependências: `sbatch --dependency=afterok:$JOB1`; filho de pai que falhou fica `DependencyNeverSatisfied`. Template "Pipeline com Dependências" no Job Composer.
 
 ## Software

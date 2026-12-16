@@ -8,7 +8,7 @@
 # ==============================================================================
 
 #SBATCH --job-name=exemplo_cpu          # Nome do job no squeue (%x)
-#SBATCH --partition=gpu                 # Nome da fila (veja as filas com `sinfo`)
+#SBATCH --partition=cpu                 # Partição só de CPU (veja as filas com `sinfo`)
 #SBATCH --nodes=1                       # 1 servidor
 #SBATCH --ntasks=1                      # 1 processo principal
 #SBATCH --cpus-per-task=8               # Quantos núcleos de CPU pedir

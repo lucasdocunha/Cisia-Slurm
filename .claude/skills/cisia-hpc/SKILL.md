@@ -1,6 +1,6 @@
 ---
 name: cisia-hpc
-description: Checagem de prontidão (e escrita de .sh) para projetos que vão rodar no cluster CISIA (SLURM, 2 nós × 4 H100, OOD/Job Composer) ou em outro cluster SLURM da PUCPR (ex.: SICRET-2). Confere código e script .sh contra as regras do cluster — ambiente conda, recursos #SBATCH, caminhos, armazenamento NFS × disco local, datasets, modelos, logs, execução (tempo, checkpoint, job array, dependências, multi-GPU) e serviços dentro do job (ex.: Ollama) — e devolve um relatório ✅/❌/⚠️ com o que mudar. Use ao escrever, revisar ou preparar código/sbatch para o CISIA, ou quando o usuário mencionar CISIA, SICRET, SLURM, sbatch, srun, squeue, cluster, Job Composer, job array, partição gpu/shared.
+description: Checagem de prontidão (e escrita de .sh) para projetos que vão rodar no cluster CISIA (SLURM, 2 nós × 4 H100, OOD/Job Composer) ou em outro cluster SLURM da PUCPR (ex.: SICRET-2). Confere código e script .sh contra as regras do cluster — ambiente conda, recursos #SBATCH, caminhos, armazenamento NFS × disco local, datasets, modelos, logs, execução (tempo, checkpoint, job array, dependências, multi-GPU) e serviços dentro do job (ex.: Ollama) — e devolve um relatório ✅/❌/⚠️ com o que mudar. Use ao escrever, revisar ou preparar código/sbatch para o CISIA, ou quando o usuário mencionar CISIA, SICRET, SLURM, sbatch, srun, squeue, cluster, Job Composer, job array, partição gpu/shared/cpu/hpc-test.
 ---
 
 # CISIA — checagem de prontidão
@@ -70,7 +70,7 @@ Quando o usuário colar um erro ou estado do job:
 | `conda: command not found` | falta `source /opt/conda/etc/profile.d/conda.sh` |
 | `module: command not found` | shebang sem `-l` |
 | `EIO` / `Input/output error` no `close()` | escrita binária pesada no NFS → disco local |
-| `invalid partition` | partição diferente de `gpu`/`shared` |
+| `invalid partition` | partição diferente de `gpu`/`shared`/`cpu`/`hpc-test` |
 | `QOSMaxJobsPerUserLimit` | > 2 jobs na `shared` |
 | `DependencyNeverSatisfied` | job pai falhou; `scancel` no filho |
 | `CUDA out of memory` na `shared` | VRAM não é particionada pelo MPS |
