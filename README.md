@@ -61,6 +61,9 @@ cat logs/meu_job_123.err       # Ver se houve algum aviso ou erro
 | `scikit/02_checkpoint_e_resume.py` | Salvar progresso com `joblib` e retomar de onde parou | `python -u scikit/02_checkpoint_e_resume.py` |
 
 ### 5. Exemplos TensorFlow / Keras (`tensorflow/`)
+
+> ⚠️ **Aviso:** recomendo **não usar TensorFlow** em projetos novos. Ele está em desuso de modo geral e o Google parou de dar suporte oficial. Prefira **PyTorch**. Os exemplos abaixo ficam só para quem já tem código legado em TF.
+
 | Arquivo | O que ensina | Como testar |
 | :--- | :--- | :--- |
 | `tensorflow/01_basico_gpu.py` | Treino mínimo em 1 GPU com `set_memory_growth` | `python -u tensorflow/01_basico_gpu.py` |

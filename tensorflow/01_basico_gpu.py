@@ -1,4 +1,8 @@
-"""TensorFlow / Keras 01 — Treino mais simples possível em 1 GPU (com memory_growth).
+"""
+AVISO: recomendo não usar TensorFlow em projetos novos: está em desuso de modo geral
+e o Google parou de dar suporte oficial. Prefira PyTorch.
+
+TensorFlow / Keras 01 — Treino mais simples possível em 1 GPU (com memory_growth).
 
 Como rodar:
   python -u tensorflow/01_basico_gpu.py

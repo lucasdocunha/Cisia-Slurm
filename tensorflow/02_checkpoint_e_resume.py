@@ -1,4 +1,8 @@
-"""TensorFlow / Keras 02 — Checkpoint + Retomada Automática no SLURM (BackupAndRestore).
+"""
+AVISO: recomendo não usar TensorFlow em projetos novos: está em desuso de modo geral
+e o Google parou de dar suporte oficial. Prefira PyTorch.
+
+TensorFlow / Keras 02 — Checkpoint + Retomada Automática no SLURM (BackupAndRestore).
 
 Como funciona no Keras:
   - `BackupAndRestore(backup_dir=...)`: salva automaticamente pesos + otimizador + época.

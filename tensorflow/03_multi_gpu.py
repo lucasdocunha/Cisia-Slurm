@@ -1,4 +1,8 @@
-"""TensorFlow / Keras 03 — Exemplo mínimo de Multi-GPU com `MirroredStrategy`.
+"""
+AVISO: recomendo não usar TensorFlow em projetos novos: está em desuso de modo geral
+e o Google parou de dar suporte oficial. Prefira PyTorch.
+
+TensorFlow / Keras 03 — Exemplo mínimo de Multi-GPU com `MirroredStrategy`.
 
 2 detalhes importantes no TensorFlow Multi-GPU:
   1. Crie e compile o modelo SEMPRE dentro de `with strategy.scope():`.
