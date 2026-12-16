@@ -300,6 +300,38 @@ Painel web (**Open OnDemand**): **https://clusteria.ppgia.pucpr.br/pun/sys/dashb
 
 ---
 
+## Job Composer × `sbatch` no terminal: qual usar?
+
+Os dois fazem a mesma coisa no fim: mandam um script para a fila do SLURM. A diferença está em **como você organiza** os jobs.
+
+| | **Job Composer** (dashboard → Jobs → Job Composer) | **`sbatch` no terminal** |
+| :--- | :--- | :--- |
+| Onde fica o script | Cada job ganha **uma pasta própria** (em `~/ondemand/data/sys/myjobs/...`), com o script e os logs daquele job | Onde você salvou: geralmente `slurm/` dentro do repositório |
+| Histórico | Lista visual de todos os jobs, com status, pasta e script usados em cada um | Você precisa organizar na mão (nomes, pastas, `sacct`) |
+| Criar variações | "New Job → From Template / From Selected Job": copia um job anterior e você só edita o que muda | Copiar o `.sh` e renomear, ou passar argumentos |
+| Templates prontos | Sim, inclusive o "Pipeline com Dependências" | Não, só os exemplos deste repositório |
+| Melhor para | **Muitos jobs diferentes**, experimentos variados, quem está começando | Fluxos repetitivos e automatizados (arrays, scripts que submetem outros jobs, `06_encadear_jobs.sh`) |
+
+### Quando preferir o Job Composer
+**Use sempre o Job Composer** se você vai rodar **muitos jobs diferentes no mesmo repositório** e ainda **não tem uma organização fácil** (pastas, nomes de job, `logs/` e `saidas/` bem separados). Cada job fica isolado na sua pasta, com o script **exato** que rodou e o log ao lado. Assim você não se perde nem confunde qual `.sh` gerou qual resultado, mesmo depois de editar o script dez vezes.
+
+Como usar:
+1. **Jobs → Job Composer → New Job → From Default Template** (ou a partir de um job anterior).
+2. Em **Open Editor**, cole/ajuste o script. Pode partir da "Anatomia de um `sbatch`" acima, e o `cd` para o seu repositório vai no começo: `cd $HOME/meu_projeto`.
+3. Em **Job Options**, dê um **nome que diga o que o job testa** (ex.: `resnet50_lr1e-3_seed42`).
+4. **Submit**. O status e a pasta do job aparecem na lista. Para uma variação, selecione o job e use **New Job → From Selected Job**.
+
+> Como o script roda a partir da pasta do Job Composer, use **caminhos absolutos** (ou faça `cd` para o projeto) para o código, `logs/` e `saidas/`.
+
+### Quando o `sbatch` no terminal é melhor
+- Quando os jobs já estão **organizados no repositório** (`slurm/` versionado no git, nomes de job claros, saídas separadas por `SLURM_JOB_ID`).
+- Para **automação**: job arrays, cadeias de dependência criadas por script e submissões em lote.
+- Quando você quer o `.sh` **versionado no git** junto com o código.
+
+> Regra prática: **organização fraca ou muitos experimentos diferentes → Job Composer. Fluxo estável, versionado e automatizado → `sbatch`.**
+
+---
+
 ## Onde guardar cada coisa (armazenamento)
 
 | O quê | Onde | Tipo |
