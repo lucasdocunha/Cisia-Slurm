@@ -44,6 +44,6 @@ def criar_logger(nome: str = "meu_experimento") -> logging.Logger:
 if __name__ == "__main__":
     log = criar_logger()
     log.info("Iniciando treino — esta linha vai para o arquivo .out")
-    log.info("Época 1/10 | loss = 0.42 | acc = 88.5%% — vai para o .out")
+    log.info("Época 1/10 | loss = 0.42 | acc = 88.5% — vai para o .out")
     log.warning("Aviso: sinal SIGUSR1 recebido! — vai para o arquivo .err")
     log.error("Erro simulado de exemplo — vai para o arquivo .err")

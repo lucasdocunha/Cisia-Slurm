@@ -13,9 +13,10 @@
 
 source /opt/conda/etc/profile.d/conda.sh
 conda activate <env>            # env em $HOME/.conda/envs (visível nos dois nós)
+export PYTHONNOUSERSITE=1       # não deixa pacotes de ~/.local vazarem para o env
 set -euo pipefail
 
-# module load <modulo>          # só funciona por causa do "bash -l" no shebang
+# module load <modulo>          # exige o "bash -l" do shebang e --nodelist=boolevm
 
 PROJETO_DIR="$(pwd)"
 mkdir -p "$PROJETO_DIR/saidas"

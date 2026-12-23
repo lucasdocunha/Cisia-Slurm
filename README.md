@@ -34,7 +34,7 @@ No Shell Access, na raiz do repositório:
 bash testar_tudo.sh meu_env              # submete todos os exemplos
 bash testar_tudo.sh meu_env --sem-multi  # mesmo, sem os testes de 2 GPUs
 ```
-O script confere se o env tem `torch`, `scikit-learn`, `joblib`, `numpy` e `tensorflow`, e submete cada exemplo. Sempre que possível usa a `shared` (`mps:14`) e a `cpu`. Ele também testa a retomada por checkpoint (roda 2× em cadeia), o array, as dependências e o sinal antes do timeout. No fim, um job de relatório grava `logs/teste_RELATORIO_<id>.out` com ✔/✘ por teste.
+O script confere se o env tem `torch`, `scikit-learn`, `joblib`, `numpy` e `tensorflow`, e submete cada exemplo. Sempre que possível usa a `shared` (`mps:14`) e a `cpu`; sem acesso ao MPS, cai para 1 GPU da `gpu`. Ele também testa a retomada por checkpoint (roda 2× em cadeia e, no Keras, mata o treino com `kill -9`), o array, as dependências e o sinal antes do timeout. No fim, um job de relatório grava `logs/teste_RELATORIO_<id>.out` com ✔/✘ por teste.
 
 ---
 
@@ -78,7 +78,7 @@ O script confere se o env tem `torch`, `scikit-learn`, `joblib`, `numpy` e `tens
 | Arquivo | O que ensina | Como testar |
 | :--- | :--- | :--- |
 | `tensorflow/01_basico_gpu.py` | Treino mínimo em 1 GPU com `set_memory_growth` | `python -u tensorflow/01_basico_gpu.py` |
-| `tensorflow/02_checkpoint_e_resume.py` | `BackupAndRestore` (retoma sozinho após pausa!) + `ModelCheckpoint` | `python -u tensorflow/02_checkpoint_e_resume.py` |
+| `tensorflow/02_checkpoint_e_resume.py` | `BackupAndRestore` (retoma sozinho após pausa; `double_checkpoint=True` protege de backup corrompido) + `ModelCheckpoint` | `python -u tensorflow/02_checkpoint_e_resume.py` |
 | `tensorflow/03_multi_gpu.py` | Multi-GPU automático com `MirroredStrategy` | `python -u tensorflow/03_multi_gpu.py` |
 
 ---
@@ -127,6 +127,7 @@ Exemplo na `shared`:
 | `mps:50` | 1/2 | Treino de modelos médios, uso intensivo mas não exclusivo |
 
 Antes de usar a `shared`, saiba que:
+- **O acesso ao MPS é liberado por usuário.** Se o `sbatch` responder `MPS: usuario sem no atribuido`, peça a liberação em suporte@ppgia.pucpr.br.
 - **A VRAM não é dividida.** O `mps` controla só os SMs, e todos os jobs disputam os 80GB. Se faltar, o job cai com OOM. Teste com batches pequenos.
 - Outros usuários estão **na mesma GPU**: um bug que ocupa 100% dos SMs ou toda a VRAM atrapalha os colegas.
 - No máximo **2 jobs rodando** por usuário (os demais ficam em `QOSMaxJobsPerUserLimit`) e **4h** por job.
@@ -143,7 +144,7 @@ scontrol show node boolevm | grep -i mps        # MPS total/alocado do nó
 O cluster é compartilhado, e **dimensionar os recursos é responsabilidade de quem submete**. Pedir `gpu:4` para um código que não foi feito para multi-GPU não deixa nada mais rápido: só deixa H100 ociosas e trava a fila dos colegas.
 1. **Comece pequeno:** sem GPU → `cpu`. Com GPU → recurso modesto, testando na `shared`.
 2. **Escale com provas:** várias GPUs ou dezenas de CPUs só se o framework distribui a carga (PyTorch DDP, RAPIDS Dask…).
-3. **Monitore:** confira nos logs, no `seff` e no `nvidia-smi` que o que você pediu está sendo usado.
+3. **Monitore:** confira nos logs, no `sacct` e no `nvidia-smi` que o que você pediu está sendo usado.
 
 > Se você não passar `--partition`, o job cai na `gpu` (a padrão). Os nomes válidos são `gpu`, `shared` e `cpu`; `-p gpu:1` é inválido.
 >
@@ -157,7 +158,7 @@ O cluster é compartilhado, e **dimensionar os recursos é responsabilidade de q
 
 ```bash
 #!/bin/bash -l
-# O "-l" no shebang abre shell de login. Sem ele, o comando `module` não existe.
+# O "-l" no shebang abre shell de login. Sem ele, o comando `module` não existe (e só o boolevm tem módulos).
 
 # ---------- Identificação e logs ----------
 #SBATCH --job-name=meu_treino          # aparece no squeue e vira o %x
@@ -268,7 +269,7 @@ JOB2=$(sbatch --parsable --dependency=afterok:$JOB1 treina.sh)   # só se o JOB1
 sbatch --dependency=afterany:$JOB2 avalia.sh                    # quando o JOB2 terminar, com erro ou não
 ```
 Outras: `afternotok` (só se falhou, ex.: job de limpeza/aviso), `after` (assim que o outro **começar**), `singleton` (um job com o mesmo nome por vez). Com arrays: `afterok:$ARRAY_ID` espera todos os índices.
-Se o pai falhar, os filhos com `afterok` ficam em `DependencyNeverSatisfied` e **são cancelados automaticamente**: veja o log da etapa que falhou antes de reenviar. Na coluna `REASON`, `Dependency` é o esperado (está aguardando o pai).
+Se o pai falhar, os filhos com `afterok` ficam **presos na fila** em `DependencyNeverSatisfied`: o CISIA não os cancela sozinho. Use `scancel <id>`, ou já envie o filho com `--kill-on-invalid-dep=yes` para o SLURM cancelá-lo. Veja o log da etapa que falhou antes de reenviar. Na coluna `REASON`, `Dependency` é o esperado (está aguardando o pai).
 
 **Pelo Job Composer:** New Job → From Template → **"Pipeline com Dependências"**. Edite `SCRIPTS_DIR`, `LOGS_DIR`, `EMAIL` e os recursos de cada etapa, e dê Submit: as 3 etapas entram encadeadas.
 
@@ -285,7 +286,7 @@ Se o pai falhar, os filhos com `afterok` ficam em `DependencyNeverSatisfied` e *
 ➡️ `slurm/07_pausa_e_requeue.sh` + `*/02_checkpoint_e_resume.py`
 
 ### 8. Ler/baixar da internet
-No CISIA o Shell Access instala via `pip`/`conda` normalmente, e os jobs também devem ter saída (não confirmado dentro de job). Mesmo assim:
+No CISIA o Shell Access instala via `pip`/`conda` normalmente, e os jobs também têm saída (testado em 2026-12-23). Mesmo assim:
 - **Antes de baixar, veja se o cluster já tem:** pesos compartilhados em `/datasets/ai_models/` e containers NGC em `/datasets/containers_ngc/`.
 - **Dataset fica em `/datasets`**, não é baixado a cada execução.
 - **O cache do download vai para o disco local do nó**, nunca para o `$HOME`. O padrão `~/.cache/huggingface` fica no NFS, e escrita binária pesada no NFS dá `EIO`:
@@ -314,6 +315,7 @@ source /opt/conda/etc/profile.d/conda.sh     # sem isso, "conda: command not fou
 conda activate meu_env                       # ative pelo NOME
 ```
 - O env tem que ficar em `$HOME/.conda/envs` (`/users/home/$USER`), que os dois nós enxergam. **Não use `/home/$USER`**: é disco local de um nó só.
+- **Pacotes em `~/.local` vazam para dentro do env** (sobras de `pip install --user` com a mesma versão do Python) e causam erros estranhos de import. Ponha `export PYTHONNOUSERSITE=1` depois do `conda activate`, como fazem os scripts de `slurm/`.
 - Não rode `pip install`/`conda install` dentro do job. O ambiente é preparado antes.
 - Não tem `sudo` nem `docker`. Para containers use o **Apptainer** (`apptainer pull x.sif docker://...` e `apptainer exec --nv x.sif python ...`).
 - Para conferir pacotes: `conda list -n meu_env | grep -iE 'torch|transformers'`. Para reproduzir o env: `conda env export > environment.yml`.
@@ -356,7 +358,7 @@ Painel web (**Open OnDemand**): **https://clusteria.ppgia.pucpr.br/pun/sys/dashb
 >
 > **Suporte:** suporte@ppgia.pucpr.br (para dúvidas ou para pedir um software/módulo que não dá para instalar via conda).
 
-**Módulos de sistema:** `module avail` lista os softwares otimizados pela TI, `module load nome/versao` carrega um (no script, só com `#!/bin/bash -l`) e `module purge` descarrega tudo.
+**Módulos de sistema:** `module avail` lista os softwares otimizados pela TI, `module load nome/versao` carrega um (no script, só com `#!/bin/bash -l`) e `module purge` descarrega tudo. ⚠️ Em 2026-12-23 só o `boolevm` tinha o Lmod: no `babbagevm`, `module` dá `command not found` mesmo com o `-l`. Se o job precisa de módulo, use `#SBATCH --nodelist=boolevm`.
 
 **Containers:** `apptainer pull x.sif docker://imagem` no terminal e `apptainer exec --nv x.sif python script.py` no job. Para containers NVIDIA NGC, sem chave de API: `sudo ngc-pull nvcr.io/nvaie/pytorch:24.03-py3`, que grava em `/datasets/containers_ngc/`.
 
@@ -481,7 +483,7 @@ scontrol update JobId=12345 TimeLimit=12:00:00  # reduzir o tempo de um job pend
 scancel --name=meu_treino               # cancelar pelo nome
 scancel 12345_3                         # cancelar um índice do array
 sacct -u $USER --starttime today --format=JobID,JobName,Partition,State,Elapsed,MaxRSS,ExitCode
-seff 12345                              # eficiência de CPU/RAM (calibre --mem/--cpus)
+sacct -j 12345 --format=JobID,Elapsed,TotalCPU,AllocCPUS,MaxRSS,ReqMem   # CPU/RAM usadas × pedidas (o CISIA não tem `seff`; MaxRSS é medido a cada 30s: ignore em job curto)
 sstat -j 12345 --format=JobID,MaxRSS,AveCPU    # uso de um job ainda rodando
 srun --jobid=12345 --overlap nvidia-smi        # ver a GPU de um job seu que está rodando
 ```
@@ -494,11 +496,14 @@ srun --jobid=12345 --overlap nvidia-smi        # ver a GPU de um job seu que est
 | :--- | :--- |
 | Job some sem `.out` | A pasta `logs/` não existe: `mkdir -p logs` |
 | `conda: command not found` | Falta `source /opt/conda/etc/profile.d/conda.sh` |
-| `module: command not found` | Use `#!/bin/bash -l` no shebang |
+| `module: command not found` | Use `#!/bin/bash -l` no shebang e `--nodelist=boolevm` (o `babbagevm` não tem módulos) |
+| `source: not found` | O `sbatch --wrap` roda em `/bin/sh`: use `. arquivo` no lugar de `source arquivo` |
+| `ModuleNotFoundError` citando `~/.local/lib/...` | Pacotes velhos fora do env: `export PYTHONNOUSERSITE=1` |
+| `MPS: usuario sem no atribuido` | Seu usuário não tem acesso à `shared`: peça ao suporte |
 | `invalid partition` | Use `gpu`, `shared` ou `cpu` |
 | Job fica em `PD` muito tempo | Veja o motivo com `squeue -u $USER` (coluna `REASON`). O cluster tem só 8 GPUs: peça menos ou use a `shared` |
 | `QOSMaxJobsPerUserLimit` | Você já tem 2 jobs rodando na `shared` |
-| `DependencyNeverSatisfied` | O job anterior falhou e o dependente é cancelado sozinho. Veja o log da etapa que falhou e reenvie |
+| `DependencyNeverSatisfied` | O job anterior falhou e o dependente fica preso: `scancel` nele, veja o log da etapa que falhou e reenvie (ou use `--kill-on-invalid-dep=yes`) |
 | `Input/output error` (EIO) ao salvar | Escrita pesada no NFS. Mande o cache para o `$TMPDIR` ou `/scratch` |
 | `.out` vazio por muito tempo | Use `python -u` / `PYTHONUNBUFFERED=1` |
 | Job morreu por `TIMEOUT` | Use checkpoints e o `07_pausa_e_requeue.sh` |

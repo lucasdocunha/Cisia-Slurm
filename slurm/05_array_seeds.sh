@@ -29,6 +29,7 @@ mkdir -p logs saidas
 
 source /opt/conda/etc/profile.d/conda.sh
 conda activate "${CONDA_ENV:-meu_env}"   # troque "meu_env" pelo seu env (ou: CONDA_ENV=nome sbatch ...)
+export PYTHONNOUSERSITE=1               # Ignora pacotes velhos em ~/.local, que "vazam" para dentro do env
 export PYTHONUNBUFFERED=1
 
 # Lista das 5 seeds (o índice vem de SLURM_ARRAY_TASK_ID)
@@ -38,4 +39,4 @@ SEED="${SEEDS[${SLURM_ARRAY_TASK_ID:-0}]}"
 echo "Rodando tarefa ${SLURM_ARRAY_TASK_ID:-0} -> SEED = $SEED"
 
 # Cada seed salva em sua própria pasta para não sobrescrever a outra
-python -u pytorch/02_checkpoint_e_resume.py --seed "$SEED" --ckpt-dir "checkpoints/seed_${SEED}"
+python -u pytorch/02_checkpoint_e_resume.py --seed "$SEED" --ckpt-dir "checkpoints/${SLURM_JOB_NAME:-treino_5seeds}/seed_${SEED}"

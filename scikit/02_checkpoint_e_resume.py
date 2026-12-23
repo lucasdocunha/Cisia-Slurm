@@ -7,6 +7,7 @@ Como rodar (rode 2 vezes seguidas para ver os folds já prontos sendo pulados!):
   python -u scikit/02_checkpoint_e_resume.py
 """
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -19,7 +20,9 @@ from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import StratifiedKFold
 
 n_cpus = int(os.environ.get("SLURM_CPUS_PER_TASK", 4))
-ckpt_dir = Path("checkpoints/sklearn_folds")
+parser = argparse.ArgumentParser()
+parser.add_argument("--ckpt-dir", type=str, default="checkpoints/sklearn_folds")
+ckpt_dir = Path(parser.parse_args().ckpt_dir)
 ckpt_dir.mkdir(parents=True, exist_ok=True)
 
 

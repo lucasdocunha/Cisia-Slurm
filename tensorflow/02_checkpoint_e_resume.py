@@ -8,6 +8,9 @@ Como funciona no Keras:
   - `BackupAndRestore(backup_dir=...)`: salva automaticamente pesos + otimizador + época.
     Se o SLURM pausar ou matar o job na época 4/10, basta rodar o script novamente que
     ele retoma sozinho da época 5! Ao finalizar as 10 épocas, ele limpa o backup.
+    `double_checkpoint=True` guarda também o backup anterior: o Keras NÃO grava de forma
+    atômica, e um job morto no meio da escrita deixa o backup corrompido. Com a cópia,
+    ele volta uma época em vez de quebrar.
   - `ModelCheckpoint(...)`: guarda sempre o MELHOR modelo (`best.keras`).
   - `CSVLogger(..., append=True)`: guarda o histórico sem apagar épocas anteriores.
 
@@ -15,6 +18,7 @@ Como rodar:
   python -u tensorflow/02_checkpoint_e_resume.py
 """
 
+import argparse
 import os
 from pathlib import Path
 
@@ -26,7 +30,12 @@ import tensorflow as tf
 for gpu in tf.config.list_physical_devices("GPU"):
     tf.config.experimental.set_memory_growth(gpu, True)
 
-ckpt_dir = Path("checkpoints/tf_resume")
+parser = argparse.ArgumentParser()
+parser.add_argument("--epochs", type=int, default=10)
+parser.add_argument("--ckpt-dir", type=str, default="checkpoints/tf_resume")
+args = parser.parse_args()
+
+ckpt_dir = Path(args.ckpt_dir)
 ckpt_dir.mkdir(parents=True, exist_ok=True)
 
 rng = np.random.default_rng(42)
@@ -42,7 +51,7 @@ model.compile(optimizer="adam", loss="binary_crossentropy", metrics=["accuracy"]
 
 callbacks = [
     # 1) Retomada automática se o job cair ou for pausado pelo SLURM
-    tf.keras.callbacks.BackupAndRestore(backup_dir=str(ckpt_dir / "backup")),
+    tf.keras.callbacks.BackupAndRestore(backup_dir=str(ckpt_dir / "backup"), double_checkpoint=True),
     # 2) Salva o melhor modelo de validação
     tf.keras.callbacks.ModelCheckpoint(
         filepath=str(ckpt_dir / "best.keras"),
@@ -53,5 +62,5 @@ callbacks = [
     tf.keras.callbacks.CSVLogger(str(ckpt_dir / "historico.csv"), append=True),
 ]
 
-model.fit(X, y, batch_size=64, epochs=10, validation_split=0.2, callbacks=callbacks, verbose=2)
+model.fit(X, y, batch_size=64, epochs=args.epochs, validation_split=0.2, callbacks=callbacks, verbose=2)
 print(f"Concluído! Melhor modelo salvo em: {ckpt_dir / 'best.keras'}")

@@ -13,10 +13,17 @@ for item in "$@"; do
         pytorch/02_resume_2a) grep -qs "Retomando" "$out" && obs="retomou do checkpoint ✔" || obs="NÃO retomou ✘" ;;
         scikit/02_resume_2a)  grep -qs "pulado" "$out" && obs="pulou folds salvos ✔" || obs="NÃO retomou ✘" ;;
         logs/exemplo_logs_out_err) grep -qs "WARNING\|ERROR" "$err" && ! grep -qs "WARNING\|ERROR" "$out" && obs="INFO no .out, WARNING/ERROR no .err ✔" || obs="separação .out/.err não bateu ✘" ;;
-        slurm/07_pausa_e_requeue) grep -qs "Aviso de parada\|Sinal" "$err" && obs="sinal recebido ✔" || obs="sem sinal (treino acabou antes?)" ;;
+        slurm/07_pausa_e_requeue) grep -qs "Encerramento seguro" "$err" && obs="sinal recebido e checkpoint salvo ✔" || obs="sinal não chegou ✘" ;;
+        # Os exemplos caem para CPU sem avisar: confere se usaram mesmo a GPU
+        slurm/03_multi_gpu_pytorch) grep -qs "DDP 2 GPUs" "$out" && obs="2 processos DDP ✔" || obs="não usou 2 GPUs ✘" ;;
+        slurm/04_multi_gpu_tensorflow) grep -qs "MirroredStrategy: 2" "$out" && obs="usou 2 GPUs ✔" || obs="não usou 2 GPUs ✘" ;;
+        pytorch/01_basico_gpu) grep -qs "dispositivo: cuda" "$out" && obs="usou GPU ✔" || obs="rodou na CPU ✘" ;;
+        tensorflow/01_basico_gpu) grep -qs "device_type=.GPU" "$out" && obs="usou GPU ✔" || obs="rodou na CPU ✘" ;;
+        tensorflow/02_retomada) grep -qs "Retomou" "$out" && obs="$(grep -m1 Retomou "$out") ✔" || obs="NÃO retomou ✘" ;;
     esac
-    [ -z "$obs" ] && [ -s "$err" ] && obs="$(grep -ciE 'error|traceback' "$err") linha(s) de erro em $(basename "$err")"
-    if [[ "$estados" == "COMPLETED" ]] || [[ "$nome" == slurm/07* && "$estados" == "TIMEOUT" ]]; then
+    n=$(grep -cE '^Traceback|Error:|error:|not found' "$err")   # não conta avisos do TF ("round-off errors")
+    [ -z "$obs" ] && [ "$n" -gt 0 ] && obs="$n linha(s) de erro em $(basename "$err")"
+    if [[ "$estados" == "COMPLETED" ]]; then
         [[ "$obs" == *✘* ]] && falha=$((falha+1)) || ok=$((ok+1))
     else falha=$((falha+1)); fi
     printf "%-34s %-12s %-12s %s\n" "$nome" "$id" "$estados" "$obs"

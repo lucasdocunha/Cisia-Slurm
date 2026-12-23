@@ -24,6 +24,7 @@ mkdir -p logs saidas
 # Ative o env conda (o "source" é obrigatório em job: sem ele o comando conda não existe)
 source /opt/conda/etc/profile.d/conda.sh
 conda activate "${CONDA_ENV:-meu_env}"   # troque "meu_env" pelo seu env (ou: CONDA_ENV=nome sbatch ...)
+export PYTHONNOUSERSITE=1               # Ignora pacotes velhos em ~/.local, que "vazam" para dentro do env
 
 export PYTHONUNBUFFERED=1               # Logs sem atraso de buffer
 export OMP_NUM_THREADS=4
@@ -33,4 +34,5 @@ echo "Nó: $(hostname) | GPU alocada: ${CUDA_VISIBLE_DEVICES:-N/A}"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>/dev/null || true
 
 # Rode seu script (NUNCA mude CUDA_VISIBLE_DEVICES na mão: o SLURM já faz isso!)
-python -u pytorch/02_checkpoint_e_resume.py
+# Pasta de checkpoint por nome de job: dois jobs diferentes nunca gravam no mesmo last.pt
+python -u pytorch/02_checkpoint_e_resume.py --ckpt-dir "checkpoints/${SLURM_JOB_NAME:-exemplo_1gpu}"

@@ -14,7 +14,7 @@ Só se aplica quando o job sobe um servidor (Ollama, vLLM, TGI, API local, banco
 ## Exemplo: Ollama
 
 ```bash
-module load ollama/0.20.7    # exige #!/bin/bash -l; define OLLAMA_MODELS=/datasets/ai_models/ollama e OLLAMA_HOST=127.0.0.1:11434
+module load ollama/0.20.7    # exige #!/bin/bash -l e --nodelist=boolevm; define OLLAMA_MODELS=/datasets/ai_models/ollama e OLLAMA_HOST=127.0.0.1:11434
 PORTA=$(python -c 'import socket;s=socket.socket();s.bind(("",0));print(s.getsockname()[1])')
 export OLLAMA_HOST="127.0.0.1:${PORTA}"   # sobrescreve a porta fixa do módulo — senão dois jobs no mesmo nó colidem
 export OLLAMA_NOPRUNE=1                   # o store compartilhado é só leitura

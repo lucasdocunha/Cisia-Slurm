@@ -5,6 +5,8 @@
 # Como rodar:
 #   mkdir -p logs saidas
 #   sbatch slurm/07_pausa_e_requeue.sh
+#   # As 20 épocas do exemplo acabam em segundos. Para VER o sinal chegando:
+#   EPOCHS=9999999 sbatch --time=00:03:00 slurm/07_pausa_e_requeue.sh
 #
 # O segredo está em 3 linhas:
 #   1. `#SBATCH --signal=B:USR1@120` -> avisa 120s antes do --time acabar
@@ -30,6 +32,7 @@ mkdir -p logs saidas
 
 source /opt/conda/etc/profile.d/conda.sh
 conda activate "${CONDA_ENV:-meu_env}"   # troque "meu_env" pelo seu env (ou: CONDA_ENV=nome sbatch ...)
+export PYTHONNOUSERSITE=1               # Ignora pacotes velhos em ~/.local, que "vazam" para dentro do env
 export PYTHONUNBUFFERED=1
 
 # Quando o SLURM enviar SIGUSR1 (ou SIGTERM), avisamos o Python e esperamos ele salvar
@@ -45,6 +48,7 @@ ao_receber_sinal() {
 trap ao_receber_sinal USR1 TERM
 
 # O `&` + `wait` é OBRIGATÓRIO para o bash conseguir ouvir o sinal enquanto o Python roda!
-python -u pytorch/02_checkpoint_e_resume.py --epochs 20 --ckpt-dir checkpoints/exemplo_resume &
+python -u pytorch/02_checkpoint_e_resume.py --epochs "${EPOCHS:-20}" \
+    --ckpt-dir "checkpoints/${SLURM_JOB_NAME:-exemplo_resume}" &
 PID=$!
 wait "$PID"

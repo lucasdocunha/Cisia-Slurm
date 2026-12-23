@@ -68,11 +68,11 @@ Quando o usuário colar um erro ou estado do job:
 |---|---|
 | Job some sem `.out` | `logs/` não existe |
 | `conda: command not found` | falta `source /opt/conda/etc/profile.d/conda.sh` |
-| `module: command not found` | shebang sem `-l` |
+| `module: command not found` | shebang sem `-l`, ou o job caiu no `babbagevm` (sem Lmod) → `--nodelist=boolevm` |
 | `EIO` / `Input/output error` no `close()` | escrita binária pesada no NFS → disco local |
 | `invalid partition` | partição diferente de `gpu`/`shared`/`cpu` |
 | `QOSMaxJobsPerUserLimit` | > 2 jobs na `shared` |
-| `DependencyNeverSatisfied` | job pai falhou; o filho é cancelado sozinho — ver log do pai |
+| `DependencyNeverSatisfied` | job pai falhou; o filho fica preso na fila → `scancel` (ou `--kill-on-invalid-dep=yes` ao submeter) — ver log do pai |
 | `CUDA out of memory` na `shared` | VRAM não é particionada pelo MPS |
 | `Address already in use` | porta fixa de serviço (ver [servicos.md](servicos.md)) |
 | `.out` vazio durante o job | saída bufferizada (`python -u`) |

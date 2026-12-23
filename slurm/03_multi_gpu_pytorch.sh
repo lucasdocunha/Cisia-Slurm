@@ -23,6 +23,7 @@ mkdir -p logs saidas
 
 source /opt/conda/etc/profile.d/conda.sh
 conda activate "${CONDA_ENV:-meu_env}"   # troque "meu_env" pelo seu env (ou: CONDA_ENV=nome sbatch ...)
+export PYTHONNOUSERSITE=1               # Ignora pacotes velhos em ~/.local, que "vazam" para dentro do env
 
 export PYTHONUNBUFFERED=1
 export OMP_NUM_THREADS=4
