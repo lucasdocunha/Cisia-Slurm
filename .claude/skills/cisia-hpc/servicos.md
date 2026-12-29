@@ -20,10 +20,10 @@ export OLLAMA_HOST="127.0.0.1:${PORTA}"   # sobrescreve a porta fixa do módulo 
 export OLLAMA_NOPRUNE=1                   # o store compartilhado é só leitura
 ollama serve > /dev/null 2>&1 &
 OLLAMA_PID=$!
-trap 'kill "$OLLAMA_PID" 2>/dev/null; limpar' EXIT
+trap 'kill "$OLLAMA_PID" 2>/dev/null; rm -rf "$CACHE_DIR"' EXIT   # substitui o trap do template
 for _ in $(seq 60); do curl -sf "http://${OLLAMA_HOST}/api/tags" >/dev/null && break; sleep 2; done
 curl -sf "http://${OLLAMA_HOST}/api/tags" | grep -q '"<modelo>"' || { echo "modelo <modelo> ausente em $OLLAMA_MODELS"; exit 1; }
 ```
 
 - Modelo que não está em `/datasets/ai_models/ollama`: store por job — `export OLLAMA_MODELS="$CACHE_DIR/ollama"` antes do `serve`, e `ollama pull`/`ollama create` (adapter próprio) lá dentro; custa rebaixar a cada job. Se o modelo vai ser usado por muito tempo, pedir aos admins que o incluam no store compartilhado.
-- ❌ `OLLAMA_MODELS` em `$HOME`/`/projects` (EIO no NFS); ❌ `OLLAMA_HOST` na porta fixa do módulo; ❌ `pkill ollama`.
+- BLOQUEIA: `OLLAMA_MODELS` em `$HOME`/`/projects` (EIO no NFS); `OLLAMA_HOST` na porta fixa do módulo; `pkill ollama`.

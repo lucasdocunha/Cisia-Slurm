@@ -1,78 +1,72 @@
 ---
 name: cisia-hpc
-description: Checagem de prontidão (e escrita de .sh) para projetos que vão rodar no cluster CISIA (SLURM, 2 nós × 4 H100, OOD/Job Composer) ou em outro cluster SLURM da PUCPR (ex.: SICRET-2). Confere código e script .sh contra as regras do cluster — ambiente conda, recursos #SBATCH, caminhos, armazenamento NFS × disco local, datasets, modelos, logs, execução (tempo, checkpoint, job array, dependências, multi-GPU) e serviços dentro do job (ex.: Ollama) — e devolve um relatório ✅/❌/⚠️ com o que mudar. Use ao escrever, revisar ou preparar código/sbatch para o CISIA, ou quando o usuário mencionar CISIA, SICRET, SLURM, sbatch, srun, squeue, cluster, Job Composer, job array, partição gpu/shared/cpu.
+description: Prepara jobs SLURM para o cluster CISIA (PUCPR, 2 nós × 4 H100) ou outro da PUCPR (SICRET-2). Use para checar se um projeto ou sbatch roda no cluster, escrever ou ajustar o .sh de um job, escolher entre as partições gpu, shared (MPS) e cpu, ou diagnosticar erro, log ou estado de um job.
 ---
 
-# CISIA — checagem de prontidão
+# CISIA: preparar jobs
 
-Objetivo: antes de o usuário submeter, dizer **se o job vai rodar no CISIA e seguir o padrão**, lendo o código e o `.sh`. Checagem **estática**: não executa nada, não gera job de teste, não monta container.
+Objetivo: o job rodar certo **na primeira submissão**. O trabalho é estático: leia o código e o `.sh`; quem submete é o usuário.
 
-**Não edite o código do projeto.** A skill valida e direciona: cada problema sai no relatório com *onde* (`arquivo:linha`) e *o que mudar*. O `.sh` é a exceção parcial: se não existir ou estiver fora do padrão, **sugira** o `.sh` completo no relatório, a partir de [template.sh](template.sh) — escreva o arquivo só se o usuário pedir.
+O código Python do projeto fica como está: cada mudança nele sai como sugestão `arquivo:linha`. O `.sh` você sugere no relatório e grava em disco quando o usuário pedir.
 
 ## Modos
 
-- **Checar** (padrão): "isso roda no CISIA?", "revisa meu sbatch" → fluxo abaixo + relatório.
-- **Escrever**: "cria o .sh", "monta o job pra isso" → faça a checagem igual, depois escreva o `.sh` a partir de [template.sh](template.sh), já ajustado (recursos, env, entrypoint, array/dependência se couber), e mostre o relatório do resultado. Continue sem editar o código Python; mudanças nele vão como sugestão `arquivo:linha`.
-- **Outro cluster** (SICRET-2 etc.): leia também [outros_clusters.md](outros_clusters.md).
+| Pedido | O que fazer |
+|---|---|
+| **Checar**: "isso roda no CISIA?", "revisa meu sbatch" | Fluxo abaixo |
+| **Escrever**: "cria o .sh", "monta o job" | Fluxo abaixo; monte o `.sh` com [template.sh](template.sh) + [variantes.md](variantes.md), grave e mostre o relatório do resultado |
+| **Diagnosticar**: erro colado, log, job preso ou morto | [diagnostico.md](diagnostico.md) |
+| **Escolher recurso**: "qual partição?", "quanto peço?" | [particoes.md](particoes.md) |
+
+Cluster que não é o CISIA: leia também [outros_clusters.md](outros_clusters.md), em qualquer modo.
 
 ## Fluxo
 
-1. Leia [cluster.md](cluster.md) (fatos do cluster — são a referência de tudo abaixo). Se o usuário trouxer saída de `sinfo`/`df`/`module avail` mais nova que a data do arquivo, ela vence.
-2. Localize o entrypoint, o `.sh` de submissão (se houver) e tudo que o código lê/grava.
-3. Percorra cada checagem, lendo o arquivo dela:
+1. **Leia de uma vez** [particoes.md](particoes.md), [cluster.md](cluster.md) e [checagens.md](checagens.md). Saída de `sinfo`/`df`/`module avail` trazida pelo usuário vence esses arquivos se for mais nova.
+2. **Inventário do projeto.** Pronto quando você tiver listado: entrypoint e argumentos, `.sh` (se houver), todo import de terceiros, toda leitura e escrita (inclusive caches implícitos, como `~/.cache/huggingface`) e todo ponto que usa GPU ou paraleliza CPU.
+3. **Aplique todos os itens** de checagens.md ao inventário. Além deles:
+   - carrega ou salva pesos de modelo → [modelos.md](modelos.md)
+   - sobe servidor dentro do job (Ollama, vLLM, API) → [servicos.md](servicos.md)
 
-| Checagem | Arquivo | Pergunta |
-|---|---|---|
-| Ambiente | [ambiente.md](ambiente.md) | O env conda/módulos/containers que o job usa existe nos dois nós e tem o que o código importa? |
-| Recursos | [recursos.md](recursos.md) | O `#SBATCH` é válido, cabe no teto e é proporcional ao que o código usa? |
-| Armazenamento | [armazenamento.md](armazenamento.md) | Cada leitura/escrita vai pro lugar certo (NFS × disco local), sem estourar arquivos por pasta? |
-| Datasets | [datasets.md](datasets.md) | Lê de `/datasets` sem escrever lá; dataset novo segue o layout? |
-| Modelos | [modelos.md](modelos.md) | Carrega do que o cluster já tem, salva no lugar e formato padrão? |
-| Execução | [execucao.md](execucao.md) | Job longo tem checkpoint? Divisão em array/dependência faz sentido? Multi-GPU consistente? |
-| Logs | [logs.md](logs.md) | O `.out` terá cabeçalho, progresso, rodapé e métricas? |
-| Serviços | [servicos.md](servicos.md) | Só se o job sobe servidor (Ollama, vLLM, API): porta/PID isolados por job? |
+   Pronto quando cada checagem tiver um status com evidência.
+4. **Relatório.**
 
-4. Emita o relatório.
+## Status
+
+- **BLOQUEIA**: o job falha, perde resultado ou quebra regra do cluster.
+- **AVISO**: roda, mas foge do padrão ou desperdiça recurso.
+- **CONFIRMAR**: depende do estado do cluster, que você não vê (env existe? tem acesso ao MPS?). Vem com o comando que confirma.
+- **OK**: só com evidência lida no projeto.
+
+O relatório é texto puro: use essas palavras como status, sem emojis.
+
+Veredito: algum BLOQUEIA → `NÃO RODA`; senão, algum AVISO ou CONFIRMAR → `PRONTO COM AVISOS`; senão → `PRONTO`.
 
 ## Relatório
 
 ```
-## Prontidão CISIA — <projeto> (<entrypoint>)
+## Prontidão CISIA: <projeto> (<entrypoint>)
 
 Veredito: PRONTO | PRONTO COM AVISOS | NÃO RODA
+Partição: <gpu | shared | cpu>, porque <motivo em uma linha>
 
-| # | Checagem | Status | Achado | Onde | O que mudar |
-|---|---|---|---|---|---|
-| 1 | Ambiente | ✅/❌/⚠️ | ... | arquivo:linha | ... |
-...
+| Checagem | Status | Achado | Onde | O que mudar |
+|---|---|---|---|---|
+| Ambiente | BLOQUEIA | ... | arquivo:linha | ... |
+(uma linha por achado; checagem sem achado = uma linha OK)
 
-### .sh sugerido          (só se faltou ou está fora do padrão)
+### .sh sugerido                       (se faltou ou está fora do padrão)
 <script completo>
 
-### Comandos pra rodar no Shell Access antes de submeter   (só se algo não dá pra ver daqui)
-<ex.: conda list -n <env> | grep -E 'torch|transformers'; mkdir -p logs saidas>
+### Confirmar antes, no Shell Access   (um comando por CONFIRMAR)
 
-### Como submeter e acompanhar
-<sbatch / squeue -u $USER / tail -f logs/<nome>_<id>.out / sacct -j <id> --format=JobID,State,Elapsed,MaxRSS,ExitCode>
+### Submeter
+mkdir -p logs saidas && sbatch --test-only <x>.sh && sbatch <x>.sh
+
+### Conferir que funcionou
+squeue -u $USER ; tail -f logs/<nome>_<id>.out
+sacct -j <id> --format=JobID,State,Elapsed,MaxRSS,ExitCode
+<o que procurar no .out DESTE job: a linha que prova GPU em uso, a métrica final, o arquivo salvo>
 ```
 
-- ❌ **bloqueia**: o job falha ou quebra regra do cluster (caminho inexistente, env local a um nó, `gpu:` na `shared`, cache no NFS, `logs/` inexistente, store de modelo próprio no NFS).
-- ⚠️ **aviso**: roda, mas foge do padrão (log sem progresso, recurso superdimensionado, saída fora de `saidas/`).
-- O que depende de estado do cluster que você não vê (env existe? pasta existe?) vira item de "Comandos pra rodar", nunca ✅ presumido.
-
-## Erros comuns (atalho de diagnóstico)
-
-Quando o usuário colar um erro ou estado do job:
-
-| Sintoma | Causa provável |
-|---|---|
-| Job some sem `.out` | `logs/` não existe |
-| `conda: command not found` | falta `source /opt/conda/etc/profile.d/conda.sh` |
-| `module: command not found` | shebang sem `-l`, ou o job caiu no `babbagevm` (sem Lmod) → `--nodelist=boolevm` |
-| `EIO` / `Input/output error` no `close()` | escrita binária pesada no NFS → disco local |
-| `invalid partition` | partição diferente de `gpu`/`shared`/`cpu` |
-| `QOSMaxJobsPerUserLimit` | > 2 jobs na `shared` |
-| `DependencyNeverSatisfied` | job pai falhou; o filho fica preso na fila → `scancel` (ou `--kill-on-invalid-dep=yes` ao submeter) — ver log do pai |
-| `CUDA out of memory` na `shared` | VRAM não é particionada pelo MPS |
-| `Address already in use` | porta fixa de serviço (ver [servicos.md](servicos.md)) |
-| `.out` vazio durante o job | saída bufferizada (`python -u`) |
+`COMPLETED` só diz que o código saiu com 0: um script que caiu para CPU ou que engoliu uma exceção também termina assim. Por isso "Conferir que funcionou" cita linhas concretas do log.

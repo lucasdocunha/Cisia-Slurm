@@ -26,12 +26,12 @@ mkdir -p logs saidas
 
 # ---------- 0) Confere o env antes de gastar fila ----------
 source /opt/conda/etc/profile.d/conda.sh
-conda activate "$ENV_NOME" || { echo "❌ env '$ENV_NOME' não existe (conda env list)"; exit 1; }
+conda activate "$ENV_NOME" || { echo "ERRO: env '$ENV_NOME' não existe (conda env list)"; exit 1; }
 export PYTHONNOUSERSITE=1                 # ignora ~/.local (os jobs herdam esta variável)
 # Importa de verdade (não só find_spec) e a partir de "/": na raiz do repositório,
 # a pasta tensorflow/ seria confundida com o pacote.
 echo "Conferindo o env (importar tudo pode levar ~1 min no NFS)..."
-(cd / && TF_CPP_MIN_LOG_LEVEL=3 python - 2>/tmp/env_$$ <<'PY') || { tail -n 5 /tmp/env_$$; rm -f /tmp/env_$$; echo "❌ env com problema (veja acima)"; exit 1; }
+(cd / && TF_CPP_MIN_LOG_LEVEL=3 python - 2>/tmp/env_$$ <<'PY') || { tail -n 5 /tmp/env_$$; rm -f /tmp/env_$$; echo "ERRO: env com problema (veja acima)"; exit 1; }
 import importlib, sys
 ruins = []
 for m in ("numpy", "joblib", "sklearn", "torch", "tensorflow"):
@@ -42,7 +42,7 @@ for m in ("numpy", "joblib", "sklearn", "torch", "tensorflow"):
 if ruins:
     print("Não importam:", *ruins, sep="\n"); sys.exit(1)
 import torch
-print(f"✅ env ok | torch {torch.__version__} | build CUDA {torch.version.cuda}")
+print(f"env ok | torch {torch.__version__} | build CUDA {torch.version.cuda}")
 PY
 rm -f /tmp/env_$$
 conda deactivate
@@ -59,7 +59,7 @@ SHARED=(--partition=shared --gres=mps:14 --cpus-per-task=4 --mem=16G --time=00:3
 # Se o seu usuário ainda não tem acesso ao MPS ("usuario sem no atribuido"),
 # os testes de GPU curtos caem na partição gpu com 1 GPU inteira.
 if ! sbatch --parsable "${SHARED[@]}" --hold -J teste_sonda_mps -o /dev/null --wrap "true" > /tmp/sonda_$$ 2>/dev/null; then
-    echo "⚠️  Sem acesso à partição shared (MPS). Usando --partition=gpu --gres=gpu:1 nos testes curtos."
+    echo "AVISO: sem acesso à partição shared (MPS). Usando --partition=gpu --gres=gpu:1 nos testes curtos."
     echo "   Para liberar o MPS, fale com o suporte: suporte@ppgia.pucpr.br"
     SHARED=(--partition=gpu --gres=gpu:1 --cpus-per-task=4 --mem=16G --time=00:30:00)
 else
@@ -115,5 +115,5 @@ RID=$(SB --partition=cpu --cpus-per-task=1 --mem=1G --time=00:10:00 -J teste_REL
     --wrap "bash $(pwd)/slurm/relatorio_testes.sh $LISTA")
 
 echo
-echo "✅ ${#IDS[@]} testes submetidos. Relatório: logs/teste_RELATORIO_${RID}.out"
+echo "${#IDS[@]} testes submetidos. Relatório: logs/teste_RELATORIO_${RID}.out"
 echo "   Acompanhe: squeue -u \$USER"

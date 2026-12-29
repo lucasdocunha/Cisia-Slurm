@@ -1,10 +1,10 @@
 # Guia Simples de SLURM (CISIA & Clusters GPU)
 
-> 👋 **Oi! Seja bem-vindo(a)!**
+> **Oi! Seja bem-vindo(a)!**
 >
 > Este é um pequeno guia de como codificar e usar o **SLURM** nos servidores da **PUCPR**. Ele segue o padrão do **CISIA** (cluster do PPGIA), mas também serve para outros ambientes e servidores que usam SLURM (como o **SICRET-2**). Só confira os nomes das filas e os limites de cada lugar com `sinfo` antes de enviar seus jobs.
 >
-> Não precisa ler tudo de uma vez: copie o exemplo mais parecido com o seu caso, ajuste e mande para a fila. Bons experimentos! 🚀
+> Não precisa ler tudo de uma vez: copie o exemplo mais parecido com o seu caso, ajuste e mande para a fila. Bons experimentos!
 
 Exemplos **curtos, independentes e comentados** (um arquivo para cada coisa) mostrando como rodar jobs no **SLURM** usando **CPU**, **1 GPU**, **Multi-GPU**, **logs separados (`.out` e `.err`)** e **checkpoints com retomada automática** em **PyTorch**, **scikit-learn** e **TensorFlow**.
 
@@ -34,7 +34,7 @@ No Shell Access, na raiz do repositório:
 bash testar_tudo.sh meu_env              # submete todos os exemplos
 bash testar_tudo.sh meu_env --sem-multi  # mesmo, sem os testes de 2 GPUs
 ```
-O script confere se o env tem `torch`, `scikit-learn`, `joblib`, `numpy` e `tensorflow`, e submete cada exemplo. Sempre que possível usa a `shared` (`mps:14`) e a `cpu`; sem acesso ao MPS, cai para 1 GPU da `gpu`. Ele também testa a retomada por checkpoint (roda 2× em cadeia e, no Keras, mata o treino com `kill -9`), o array, as dependências e o sinal antes do timeout. No fim, um job de relatório grava `logs/teste_RELATORIO_<id>.out` com ✔/✘ por teste.
+O script confere se o env tem `torch`, `scikit-learn`, `joblib`, `numpy` e `tensorflow`, e submete cada exemplo. Sempre que possível usa a `shared` (`mps:14`) e a `cpu`; sem acesso ao MPS, cai para 1 GPU da `gpu`. Ele também testa a retomada por checkpoint (roda 2× em cadeia e, no Keras, mata o treino com `kill -9`), o array, as dependências e o sinal antes do timeout. No fim, um job de relatório grava `logs/teste_RELATORIO_<id>.out` com `[ok]`/`[falhou]` por teste.
 
 ---
 
@@ -73,7 +73,7 @@ O script confere se o env tem `torch`, `scikit-learn`, `joblib`, `numpy` e `tens
 
 ### 5. Exemplos TensorFlow / Keras (`tensorflow/`)
 
-> ⚠️ **Aviso:** recomendo **não usar TensorFlow** em projetos novos. Ele está em desuso de modo geral e o Google parou de dar suporte oficial. Prefira **PyTorch**. Os exemplos abaixo ficam só para quem já tem código legado em TF.
+> **Aviso:** recomendo **não usar TensorFlow** em projetos novos. Ele está em desuso de modo geral e o Google parou de dar suporte oficial. Prefira **PyTorch**. Os exemplos abaixo ficam só para quem já tem código legado em TF.
 
 | Arquivo | O que ensina | Como testar |
 | :--- | :--- | :--- |
@@ -215,7 +215,7 @@ Para pré-processamento, scikit-learn, pandas etc. Use a partição `cpu` e não
 #SBATCH --mem=16G               # RAM
 ```
 No código, use `int(os.environ["SLURM_CPUS_PER_TASK"])` em `n_jobs`, `num_workers`, `torch.set_num_threads` etc.
-➡️ `slurm/01_cpu.sh` + `scikit/01_cpu_multicore.py`
+Exemplo: `slurm/01_cpu.sh` + `scikit/01_cpu_multicore.py`
 
 ### 2. Uma GPU
 ```bash
@@ -224,7 +224,7 @@ No código, use `int(os.environ["SLURM_CPUS_PER_TASK"])` em `n_jobs`, `num_worke
 #SBATCH --mem=24G
 ```
 O SLURM define o `CUDA_VISIBLE_DEVICES` sozinho; no código basta usar `cuda:0`.
-➡️ `slurm/02_uma_gpu.sh` + `pytorch/01_basico_gpu.py` / `tensorflow/01_basico_gpu.py`
+Exemplo: `slurm/02_uma_gpu.sh` + `pytorch/01_basico_gpu.py` / `tensorflow/01_basico_gpu.py`
 
 ### 3. Multi-GPU (mesmo servidor)
 ```bash
@@ -235,7 +235,7 @@ srun torchrun --standalone --nproc_per_node=2 pytorch/03_multi_gpu_ddp.py   # Py
 python -u tensorflow/03_multi_gpu.py                                        # TF (MirroredStrategy)
 ```
 Só vale a pena se 1 GPU já está no limite. Antes, teste com 1 GPU. Só o `rank 0` salva e imprime.
-➡️ `slurm/03_multi_gpu_pytorch.sh`, `slurm/04_multi_gpu_tensorflow.sh`
+Exemplo: `slurm/03_multi_gpu_pytorch.sh`, `slurm/04_multi_gpu_tensorflow.sh`
 
 ### 4. Dividir o trabalho em vários jobs
 Em vez de um job gigante de 3 dias, quebre em pedaços menores: eles entram na fila mais rápido e, se um falhar, você perde só aquele pedaço.
@@ -260,7 +260,7 @@ SEEDS=(42 7 123 2024 99)
 python -u treino.py --seed ${SEEDS[$SLURM_ARRAY_TASK_ID]}
 ```
 Use o `%N` para não ocupar todas as GPUs do grupo. Cancelar só um item: `scancel 12345_3`.
-➡️ `slurm/05_array_seeds.sh`
+Exemplo: `slurm/05_array_seeds.sh`
 
 ### 6. Dependência entre jobs
 ```bash
@@ -273,7 +273,7 @@ Se o pai falhar, os filhos com `afterok` ficam **presos na fila** em `Dependency
 
 **Pelo Job Composer:** New Job → From Template → **"Pipeline com Dependências"**. Edite `SCRIPTS_DIR`, `LOGS_DIR`, `EMAIL` e os recursos de cada etapa, e dê Submit: as 3 etapas entram encadeadas.
 
-➡️ `slurm/06_encadear_jobs.sh`
+Exemplo: `slurm/06_encadear_jobs.sh`
 
 ### 7. Tempo de execução (`--time`)
 ```bash
@@ -281,9 +281,9 @@ Se o pai falhar, os filhos com `afterok` ficam **presos na fila** em `Dependency
 ```
 - Ao estourar o tempo, o job é **morto** (`TIMEOUT`). Peça um pouco mais do que o esperado, mas não exagere: jobs curtos começam antes.
 - No CISIA a partição `gpu` **não tem limite** e a `shared` tem **4h**. Em outros clusters, veja `sinfo` (coluna `TIMELIMIT`).
-- Para ser avisado antes do fim e salvar checkpoint: `#SBATCH --signal=B:USR1@120` + `--requeue`.
+- Para ser avisado antes do fim e salvar checkpoint: `#SBATCH --signal=B:USR1@120` + `trap` no script. O aviso precisa ser maior que o intervalo entre salvamentos. O `--requeue` só recoloca na fila em preempção ou falha de nó: depois de um `TIMEOUT`, reenvie o job.
 - Para **começar mais tarde**: `#SBATCH --begin=22:00` ou `--begin=now+2hours`.
-➡️ `slurm/07_pausa_e_requeue.sh` + `*/02_checkpoint_e_resume.py`
+Exemplo: `slurm/07_pausa_e_requeue.sh` + `*/02_checkpoint_e_resume.py`
 
 ### 8. Ler/baixar da internet
 No CISIA o Shell Access instala via `pip`/`conda` normalmente, e os jobs também têm saída (testado em 2026-12-23). Mesmo assim:
@@ -358,7 +358,7 @@ Painel web (**Open OnDemand**): **https://clusteria.ppgia.pucpr.br/pun/sys/dashb
 >
 > **Suporte:** suporte@ppgia.pucpr.br (para dúvidas ou para pedir um software/módulo que não dá para instalar via conda).
 
-**Módulos de sistema:** `module avail` lista os softwares otimizados pela TI, `module load nome/versao` carrega um (no script, só com `#!/bin/bash -l`) e `module purge` descarrega tudo. ⚠️ Em 2026-12-23 só o `boolevm` tinha o Lmod: no `babbagevm`, `module` dá `command not found` mesmo com o `-l`. Se o job precisa de módulo, use `#SBATCH --nodelist=boolevm`.
+**Módulos de sistema:** `module avail` lista os softwares otimizados pela TI, `module load nome/versao` carrega um (no script, só com `#!/bin/bash -l`) e `module purge` descarrega tudo. **Atenção:** em 2026-12-23 só o `boolevm` tinha o Lmod: no `babbagevm`, `module` dá `command not found` mesmo com o `-l`. Se o job precisa de módulo, use `#SBATCH --nodelist=boolevm`.
 
 **Containers:** `apptainer pull x.sif docker://imagem` no terminal e `apptainer exec --nv x.sif python script.py` no job. Para containers NVIDIA NGC, sem chave de API: `sudo ngc-pull nvcr.io/nvaie/pytorch:24.03-py3`, que grava em `/datasets/containers_ngc/`.
 
@@ -408,8 +408,9 @@ Como usar:
 | Modelos finais | `/projects/models/$USER/<projeto>/<nome>_<data>_<jobid>/` + `MODELO.md` | NFS |
 | Saídas do job (CSVs, predições) | `<projeto>/saidas/` | NFS |
 | Logs | `<projeto>/logs/%x_%j.out/.err` | NFS |
-| Cache (HF, torch, pip, checkpoints intermediários) | `${TMPDIR:-/scratch/$USER}/job_$SLURM_JOB_ID`, apagado no fim | Disco local do nó |
-| ❌ `/home/$USER` | **Não use.** É disco local de um nó só | — |
+| Checkpoints para retomar | `<projeto>/checkpoints/<nome-do-job>/` | NFS |
+| Cache (HF, torch, pip) | `${TMPDIR:-/scratch/$USER}/job_$SLURM_JOB_ID`, apagado no fim | Disco local do nó |
+| `/home/$USER` | **Não use.** É disco local de um nó só | — |
 
 - No máximo **500–1.000 arquivos por pasta**. Organize em `lote_001/`, `lote_002/`...
 - Um dataset novo em `/datasets` leva um `README.md` (origem, licença, dono, data, formato).
@@ -448,7 +449,7 @@ Como usar:
 
 ### Salvamentos e checkpoints
 - **Checkpoint atômico:** grave em `ckpt.tmp` e depois `os.replace("ckpt.tmp", "ckpt.pt")`. Se o job cair no meio, o arquivo anterior continua inteiro.
-- **Checkpoints intermediários ficam no disco local.** Copie para `/projects/models` só no fim, ou a cada N checkpoints, mantendo poucos. Salvar a cada step direto no NFS deixa o job lento e pode dar `EIO`.
+- **Checkpoint para retomar fica em `checkpoints/<nome-do-job>/`, no projeto.** Não use o cache do job (`job_$SLURM_JOB_ID`): ele é apagado no fim, e o reenvio tem outro ID e pode cair em outro nó. Salve a cada N épocas e mantenha poucos: gravar a cada step no NFS deixa o job lento, e arquivos muito grandes podem dar `EIO`.
 - **Retome sozinho:** no início do script, se existir checkpoint, carregue e continue (veja `*/02_checkpoint_e_resume.py`).
 - **Saídas** (CSV, predições, figuras) vão em `saidas/`, com nome que inclua o job (`saidas/preds_${SLURM_JOB_ID}.csv`). Em array, use um arquivo por índice.
 - **Caminhos por argumento ou variável de ambiente**, não fixos no código. Assim o mesmo script roda no CISIA, no SICRET-2 e no seu PC.
@@ -515,4 +516,10 @@ srun --jobid=12345 --overlap nvidia-smi        # ver a GPU de um job seu que est
 
 ## Skill do Claude Code: `cisia-hpc`
 
-Em `.claude/skills/cisia-hpc/` tem uma skill que **revisa seu projeto antes de submeter**. Ela confere ambiente, `#SBATCH`, armazenamento, datasets, modelos, logs, execução e serviços, e devolve um relatório ✅/❌/⚠️. Ela também pode **escrever o `.sh`** a partir do template. Copie a pasta para o seu projeto (`.claude/skills/`) ou para `~/.claude/skills/` e peça ao Claude: *"isso roda no CISIA?"* ou *"cria o sbatch pra esse treino"*.
+Em `.claude/skills/cisia-hpc/` tem uma skill que ajuda a acertar o job **antes de submeter**. Ela:
+- **checa** o projeto (ambiente, recursos, armazenamento, execução, logs, modelos e serviços) e devolve um relatório com OK, BLOQUEIA, AVISO ou CONFIRMAR (o que só dá para ver no cluster) em cada item;
+- **escreve o `.sh`** a partir do template, com variantes para CPU, `shared`, array, multi-GPU, sinal e cadeia de jobs;
+- **escolhe a partição** (`gpu`, `shared` ou `cpu`) e quanto pedir;
+- **diagnostica** um erro, log ou job preso na fila.
+
+Copie a pasta para o seu projeto (`.claude/skills/`) ou para `~/.claude/skills/` e peça ao Claude: *"isso roda no CISIA?"*, *"cria o sbatch pra esse treino"*, *"qual partição eu uso?"* ou *"por que esse job falhou?"*.
